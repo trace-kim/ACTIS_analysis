@@ -37,7 +37,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from .stripes import MANIFEST, build_parser, find_segments, replace
+from .stripes import MANIFEST, build_parser, find_segments, replace, segment_files
 
 # Stripe options that take several values, written with spaces between them.
 LISTS = {"method", "stripe"}
@@ -232,11 +232,7 @@ def _completed(output):
         name
         for name, entry in _entries(output).items()
         if entry["status"] == "complete"
-        and all(
-            (Path(output) / entry[kept]).is_file()
-            for kept in ("result", "edges")
-            if kept in entry
-        )
+        and all((Path(output) / file).is_file() for file in segment_files(entry))
     }
 
 
@@ -682,7 +678,10 @@ def _judge(scan, plan, trial):
             f"{len(remaining)} segments still to measure ({_gb(size)}, "
             f"about {pages:,.0f} pages) take about {_hours(estimate)}."
         )
-        result = sum(p.stat().st_size for p in trial.folder.glob("*.npz"))
+        # The .npz of values and the .npy of hole centres.
+        result = sum(
+            p.stat().st_size for p in trial.folder.glob("*.np[yz]") if p.is_file()
+        )
         need = pages * result / entry["pages"]
     return lines, problems, warnings, need
 

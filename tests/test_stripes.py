@@ -362,7 +362,7 @@ def test_every_stripe_is_measured_in_tiles_and_bins(
     kwargs["bin_y_um"] = 2 * TILE_UM
     manifest = measure_stripes(root, out, progress=lines.append, **kwargs)
     assert manifest == json.loads((out / MANIFEST).read_text(encoding="utf-8"))
-    assert manifest["format"] == "actis-stripes-2"
+    assert manifest["format"] == "actis-stripes-3"
     assert manifest["header"] == str(root / "Header.xml")
     assert manifest["pixel_source"] == "header"
     assert manifest["settings"]["pixel_um"] == [0.021, 0.021]
@@ -618,14 +618,14 @@ def test_a_failing_method_or_segment_does_not_stop_the_run(
 
     # The pages are measured in three batches: tile row 0, rows 1 and 2, and
     # row 3. The harmonic fit fails on the six tiles of the second batch.
-    harmonic = ReferenceTile.harmonic_cds
+    harmonic = ReferenceTile.harmonic
 
     def failing(self, tiles, shifts, cp):
         if len(tiles) == 6:
             raise RuntimeError("boom")
         return harmonic(self, tiles, shifts, cp)
 
-    monkeypatch.setattr(ReferenceTile, "harmonic_cds", failing)
+    monkeypatch.setattr(ReferenceTile, "harmonic", failing)
     lines = []
     manifest = measure_stripes(
         root, tmp_path / "out", segments=["1_1"], progress=lines.append, **kwargs
@@ -658,7 +658,7 @@ def test_a_failing_method_or_segment_does_not_stop_the_run(
     assert row["valid"] == (accepted & ~lost).sum()
 
     # A segment that fails for any reason is recorded, and the run goes on.
-    monkeypatch.setattr(ReferenceTile, "harmonic_cds", harmonic)
+    monkeypatch.setattr(ReferenceTile, "harmonic", harmonic)
     original = measure_stripes.__globals__["_measure_segment"]
 
     def broken(segment, *args):

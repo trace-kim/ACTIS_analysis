@@ -8,7 +8,7 @@ from scipy.spatial import cKDTree
 
 from .discovery import Region, discover
 from .harmonics import _frequencies
-from .tiff_harmonics import matched_cds
+from .tiff_harmonics import lattice_shifts, matched_cds
 
 
 @dataclass
@@ -56,8 +56,13 @@ class ReferenceTile:
         anchors = self.region.diagnostics["anchor_xy"] + shifts
         return amp * np.exp(2j * np.pi * (anchors @ freq.T)), floors
 
-    def harmonic_cds(self, tiles, shifts, cp):
-        """One lattice-harmonic CD per matched tile, with NaN for rejected tiles."""
+    def harmonic(self, tiles, shifts, cp):
+        """The lattice-harmonic CD of every matched tile, and where its lattice lies.
+
+        Returns one CD per tile and one offset (x, y) per tile: how far the
+        tile's lattice lies from the reference anchor plus the tile's shift,
+        in pixels. NaN where a tile is rejected or its shift is not found.
+        """
         side = tiles.shape[-1]
         freq = _frequencies(self.region.basis)
         centers = self.region.centers + shifts[:, None, :]
@@ -66,11 +71,15 @@ class ReferenceTile:
             16, 0.74 * side**2 / abs(np.linalg.det(self.region.basis))
         )
         cds = np.full(len(tiles), np.nan)
+        offsets = np.full((len(tiles), 2), np.nan)
         if len(freq) < 5 or side < 5 * self.region.pitch or not enough.any():
-            return cds
+            return cds, offsets
         amp, floors = self.anchored_orders(tiles, shifts, freq)
-        cds[enough] = matched_cds(amp[enough], floors[enough], freq, self.region, cp)
-        return cds
+        amp, floors = amp[enough], floors[enough]
+        cds[enough] = matched_cds(amp, floors, freq, self.region, cp)
+        shift, found = lattice_shifts(amp, floors, freq, self.region.pitch)
+        offsets[np.flatnonzero(enough)[found]] = shift[found]
+        return cds, offsets
 
 
 def prepare_reference(image, side, shape, cp):

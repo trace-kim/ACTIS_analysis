@@ -28,10 +28,11 @@ extern "C" __global__ void contours(const float *tiles, const double *sites, con
     int site = blockIdx.x, tid = threadIdx.x;
     const float *image = tiles + tile_id[site] * side * side;
     double cx = sites[2 * site], cy = sites[2 * site + 1];
-    double *out = output + 3 * site;
+    // Width, height, contrast, and the outline's centre less the seed (x, y).
+    double *out = output + 5 * site;
     if (cx < radius || cy < radius || cx > side - 1 - radius || cy > side - 1 - radius) {
         if (!tid)
-            out[0] = out[1] = out[2] = nan("");
+            out[0] = out[1] = out[2] = out[3] = out[4] = nan("");
         return;
     }
     const int rays = ACTIS_RAYS;
@@ -77,7 +78,7 @@ extern "C" __global__ void contours(const float *tiles, const double *sites, con
         amplitude = quantile(ordered, bright_count, .96) - dark;
         level = dark + .5 * amplitude;
         resolved = 0;
-        out[0] = out[1] = nan("");
+        out[0] = out[1] = out[3] = out[4] = nan("");
         out[2] = amplitude;
     }
     __syncthreads();
@@ -146,90 +147,124 @@ extern "C" __global__ void contours(const float *tiles, const double *sites, con
                               : 2 * sqrt(area / 3.141592653589793);
         out[1] = shape == 2 ? 4 * sqrt(avg - gap) : out[0];
         out[2] = amplitude;
+        // The vertices are relative to the seed, so this is the centre's offset.
+        out[3] = mx;
+        out[4] = my;
     }
 }
 
+// Passes of the flux disc, and the move below which its centre has settled.
+#define FLUX_PASSES 8
+#define FLUX_SETTLED 1e-3
+
+/* Flux and centre of one opening. The flux is that of a disc centred on the
+   seed. The centre comes from moving the disc onto the first moment of the
+   light inside it, again and again until the move is below FLUX_SETTLED px:
+   a disc centred off the opening cuts more of the opening's light on the far
+   side, so one moment alone falls short of the true offset. Output: flux,
+   then the centre less the seed (x, y); NaN for what is not found. */
 extern "C" __global__ void flux(const float *tiles, const double *sites, const int *tile_id,
                                 int side, double pitch, int half, int sorted_size, double *result) {
-    int i = blockIdx.x, t = threadIdx.x;
-    double x = sites[2 * i], y = sites[2 * i + 1], rad = pitch * .5;
-    int ix = __double2int_rn(x), iy = __double2int_rn(y), width = 2 * half + 1;
-    if (ix < half || iy < half || ix + half >= side || iy + half >= side) {
-        if (!t)
-            result[i] = nan("");
-        return;
-    }
+    int i = blockIdx.x, t = threadIdx.x, width = 2 * half + 1;
+    const double rad = pitch * .5;
     const float *image = tiles + tile_id[i] * side * side;
+    double *out = result + 3 * i;
     extern __shared__ float ring[];
-    __shared__ int n;
-    __shared__ double bg, sigma;
+    __shared__ int n, state;  // 0 moving, 1 settled, 2 failed
+    __shared__ double x, y, bg, sigma;
     __shared__ double parts[5][128];
-    if (!t)
-        n = 0;
+    if (!t) {
+        x = sites[2 * i];
+        y = sites[2 * i + 1];
+        out[0] = out[1] = out[2] = nan("");
+        state = 0;
+    }
     __syncthreads();
-    int ring_count = 0;
-    for (int p = t; p < sorted_size; p += blockDim.x) {
-        float value = __int_as_float(0x7f800000);
-        if (p < width * width) {
+    for (int pass = 0; pass < FLUX_PASSES && state == 0; ++pass) {
+        int ix = __double2int_rn(x), iy = __double2int_rn(y);
+        if (ix < half || iy < half || ix + half >= side || iy + half >= side)
+            break;  // x and y are shared, so every thread leaves here
+        if (!t)
+            n = 0;
+        __syncthreads();
+        int ring_count = 0;
+        for (int p = t; p < sorted_size; p += blockDim.x) {
+            float value = __int_as_float(0x7f800000);
+            if (p < width * width) {
+                int px = ix + p % width - half, py = iy + p / width - half;
+                double dx = px - x, dy = py - y, d = dx * dx + dy * dy;
+                if (d >= .48 * pitch * (.48 * pitch) && d <= .64 * pitch * (.64 * pitch)) {
+                    value = image[py * side + px];
+                    ++ring_count;
+                }
+            }
+            ring[p] = value;
+        }
+        atomicAdd(&n, ring_count);
+        __syncthreads();
+        sort_block(ring, sorted_size);
+        if (!t) {
+            int last = max(0, n - 1);
+            bg = ring[__double2int_rn(.5 * last)];
+            sigma = (ring[__double2int_rn(.75 * last)] - ring[__double2int_rn(.25 * last)]) / 1.349;
+        }
+        __syncthreads();
+        double sum = 0, mx = 0, my = 0, ws = 0, w2 = 0;
+        for (int p = t; p < width * width; p += blockDim.x) {
             int px = ix + p % width - half, py = iy + p / width - half;
             double dx = px - x, dy = py - y, d = dx * dx + dy * dy;
-            if (d >= .48 * pitch * (.48 * pitch) && d <= .64 * pitch * (.64 * pitch)) {
-                value = image[py * side + px];
-                ++ring_count;
+            double w = (d < rad * rad);
+            if (d >= fmax(0., rad - .72) * fmax(0., rad - .72) && d < (rad + .72) * (rad + .72)) {
+                int inside = 0;
+                for (int a = 0; a < 4; a++)
+                    for (int b = 0; b < 4; b++) {
+                        double sx = dx - .375 + .25 * a, sy = dy - .375 + .25 * b;
+                        inside += (sx * sx + sy * sy <= rad * rad);
+                    }
+                w = inside / 16.;
+            }
+            double v = w * (image[py * side + px] - bg);
+            sum += v;
+            mx += v * dx;
+            my += v * dy;
+            ws += w;
+            w2 += w * w;
+        }
+        parts[0][t] = sum;
+        parts[1][t] = mx;
+        parts[2][t] = my;
+        parts[3][t] = ws;
+        parts[4][t] = w2;
+        __syncthreads();
+        for (int stride = 64; stride; stride /= 2) {
+            if (t < stride)
+                for (int j = 0; j < 5; j++)
+                    parts[j][t] += parts[j][t + stride];
+            __syncthreads();
+        }
+        if (!t) {
+            sum = parts[0][0];
+            ws = parts[3][0];
+            double noise = fmax(sigma * sqrt(parts[4][0] + 1.57 * ws * ws / max(n, 1)), 1e-9);
+            bool found = sum > 0 && sum / noise >= 3.5 &&
+                         hypot(parts[1][0], parts[2][0]) <= rad * .5 * sum;
+            if (!pass)
+                out[0] = found ? sum : nan("");
+            if (!found) {
+                state = 2;
+            } else {
+                double dx = parts[1][0] / sum, dy = parts[2][0] / sum;
+                x += dx;
+                y += dy;
+                if (hypot(dx, dy) < FLUX_SETTLED)
+                    state = 1;
             }
         }
-        ring[p] = value;
-    }
-    atomicAdd(&n, ring_count);
-    __syncthreads();
-    sort_block(ring, sorted_size);
-    if (!t) {
-        int last = max(0, n - 1);
-        bg = ring[__double2int_rn(.5 * last)];
-        sigma = (ring[__double2int_rn(.75 * last)] - ring[__double2int_rn(.25 * last)]) / 1.349;
-    }
-    __syncthreads();
-    double sum = 0, mx = 0, my = 0, ws = 0, w2 = 0;
-    for (int p = t; p < width * width; p += blockDim.x) {
-        int px = ix + p % width - half, py = iy + p / width - half;
-        double dx = px - x, dy = py - y, d = dx * dx + dy * dy;
-        double w = (d < rad * rad);
-        if (d >= fmax(0., rad - .72) * fmax(0., rad - .72) && d < (rad + .72) * (rad + .72)) {
-            int inside = 0;
-            for (int a = 0; a < 4; a++)
-                for (int b = 0; b < 4; b++) {
-                    double sx = dx - .375 + .25 * a, sy = dy - .375 + .25 * b;
-                    inside += (sx * sx + sy * sy <= rad * rad);
-                }
-            w = inside / 16.;
-        }
-        double v = w * (image[py * side + px] - bg);
-        sum += v;
-        mx += v * dx;
-        my += v * dy;
-        ws += w;
-        w2 += w * w;
-    }
-    parts[0][t] = sum;
-    parts[1][t] = mx;
-    parts[2][t] = my;
-    parts[3][t] = ws;
-    parts[4][t] = w2;
-    __syncthreads();
-    for (int stride = 64; stride; stride /= 2) {
-        if (t < stride)
-            for (int j = 0; j < 5; j++)
-                parts[j][t] += parts[j][t + stride];
         __syncthreads();
     }
-    if (!t) {
-        sum = parts[0][0];
-        ws = parts[3][0];
-        double noise = fmax(sigma * sqrt(parts[4][0] + 1.57 * ws * ws / max(n, 1)), 1e-9);
-        result[i] =
-            sum > 0 && sum / noise >= 3.5 && hypot(parts[1][0], parts[2][0]) <= rad * .5 * sum
-                ? sum
-                : nan("");
+    if (!t && state == 1) {
+        out[1] = x - sites[2 * i];
+        out[2] = y - sites[2 * i + 1];
     }
 }
 
@@ -433,8 +468,10 @@ extern "C" __global__ void __launch_bounds__(ACTIS_FIT_THREADS)
                 float sum = 0;
                 for (int j = 0; j < nwarps; j++)
                     sum += partial[0][j];
-                result[2 * job] = sqrtf(sum / npix);
-                result[2 * job + 1] = params[4];
+                // RMS residual, size, and the centre less the seed (x, y).
+                result[4 * job] = sqrtf(sum / npix);
+                result[4 * job + 1] = params[4];
+                result[4 * job + 2] = result[4 * job + 3] = nanf("");
             }
             __syncthreads();
             if (profile)
@@ -483,11 +520,13 @@ extern "C" __global__ void __launch_bounds__(ACTIS_FIT_THREADS)
                 for (int j = 0; j < dim; j++)
                     a[i][j] /= norm[i] * norm[j];
             if (it == steps) {
-                bool valid = well_conditioned(a, dim) && result[2 * job] <= .16f &&
+                bool valid = well_conditioned(a, dim) && result[4 * job] <= .16f &&
                              fabsf(params[2]) <= 1.98f && fabsf(params[3]) <= 1.98f &&
                              params[4] >= b[0] + .02f && params[4] <= b[1] - .02f &&
                              (nh == 1 || (params[5] >= b[2] + .02f && params[5] <= b[3] - .02f));
-                result[2 * job + 1] = valid ? fmaxf(params[4], params[5]) : nanf("");
+                result[4 * job + 1] = valid ? fmaxf(params[4], params[5]) : nanf("");
+                result[4 * job + 2] = valid ? params[2] : nanf("");
+                result[4 * job + 3] = valid ? params[3] : nanf("");
             } else {
                 cholesky(a, dim, 3e-4f);
                 for (int i = 0; i < dim; i++) {

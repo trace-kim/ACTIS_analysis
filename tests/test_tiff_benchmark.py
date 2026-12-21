@@ -380,7 +380,7 @@ def test_single_pooled_method_skips_other_work_even_in_warmup(
     monkeypatch.setattr("actis.tiff_benchmark._measure_native_sites", unexpected)
     monkeypatch.setattr("actis.tiff_benchmark._raw_means", unexpected)
     monkeypatch.setattr("actis.tiff_sites.measure_group", unexpected)
-    monkeypatch.setattr("actis.tiff_tiles.ReferenceTile.harmonic_cds", unexpected)
+    monkeypatch.setattr("actis.tiff_tiles.ReferenceTile.harmonic", unexpected)
     kwargs = {"method": "pooled", "tile_size": 96, "shape": "square"}
     full = benchmark(path, sample_tiles=None, **kwargs)
     sample = benchmark(path, sample_tiles=1, **kwargs)

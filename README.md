@@ -308,9 +308,10 @@ python scripts/measure_stripes.py D:\ACTIS\scan --reference holes.tiff --output 
 
 | File | Contents |
 |---|---|
-| `stripes.json` | Format `actis-stripes-2`. The settings with the pixel size in µm, the header and where the pixel size came from, the tile side in pixels, the GPU (number, name and PCI bus), what each method measured on each reference tile (`reference_values`, null for nothing, and `reference_errors`), and one entry per segment: its board files, the result file, the strip file under `edges` if strips are kept, page count, board and merged page size, tile grid, first tile column, rows left over, bin size in tiles, bin grid, seam columns, accepted and screened tiles, per method the mean over tiles, the mean over bins, the tiles averaged and the batches it failed in (`failed_batches`, with the first `error` and its `traceback`), and the seconds per stage. A failed segment has `error`, and `traceback` when the error is not about its files. `incomplete` lists segments without all boards, which are not measured. |
+| `stripes.json` | Format `actis-stripes-3`. The settings with the pixel size in µm, the header and where the pixel size came from, the tile side in pixels, the GPU (number, name and PCI bus), what each method measured on each reference tile (`reference_values`, null for nothing, and `reference_errors`), the lattice type and steps of each reference (`reference_lattices`, `reference_basis_px`), the methods that write hole files (`hole_methods`) and their unit (`hole_unit_px`), and one entry per segment: its board files, the result file, the strip file under `edges` if strips are kept, the hole files under `holes`, page count, board and merged page size, tile grid, first tile column, rows left over, bin size in tiles, bin grid, seam columns, accepted and screened tiles, per method the mean over tiles, the mean over bins, the tiles averaged and the batches it failed in (`failed_batches`, with the first `error` and its `traceback`), and the seconds per stage. A failed segment has `error`, and `traceback` when the error is not about its files. `incomplete` lists segments without all boards, which are not measured. |
 | `<stripe>_<segment>.npz` | The tile and bin values of one segment. |
 | `<stripe>_<segment>_edges.npz` | With `--edge-strips`: the pixels of the outer columns of every merged page of the segment. |
+| `<stripe>_<segment>_holes_<method>.npy` | For `contour`, `flux` and `model`: where the method found every opening, for the registration map. |
 
 | Array in the `.npz` | Shape | Contents |
 |---|---|---|
@@ -323,8 +324,14 @@ python scripts/measure_stripes.py D:\ACTIS\scan --reference holes.tiff --output 
 | `page_index` | (page) | The zero-based TIFF page of each merged page. |
 | `seam_correlation` | (page, seam) | Agreement of neighbouring boards in their shared columns. NaN where those columns are flat. |
 | `stripe`, `vertical`, `tile_size`, `tile_x0`, `page_rows`, `pixel_um`, `reject_sigma`, `overlap_px`, `boards`, `board_columns` | single numbers, `pixel_um` (x, y) | What the map needs to place a tile without `stripes.json`. `reject_sigma` is NaN for `--no-reject`. |
+| `tile_shift_px` | (tile row, tile column, 2) | How far the tile's lattice lies from the reference's, (x, y) in pixels, as the screen found it. NaN for a tile that was not accepted. |
+| `tile_harmonic_px` | (tile row, tile column, 2) | With `harmonic`: where the tile's lattice lies, from the phases of its strongest lattice frequencies, less the reference anchor and the tile's shift. NaN where it was not found. |
+| `reference_seeds_px`, `reference_anchor_px`, `reference_basis_px` | (reference, seed, 2), (reference, 2), (reference, 2, 2) | The seed of every opening of each reference tile, a lattice point of it, and its two lattice steps, all in pixels. |
+| `hole_unit_px`, `hole_none` | single numbers | The unit of the hole files, 0.001 px, and the value for an opening not found, −32768. |
 
 With `T` the tile size, tile `[r, c]` covers columns `tile_x0 + c × T` to `tile_x0 + (c + 1) × T` of the merged pages and rows `r × T` to `(r + 1) × T` of the strip, where strip row `y` is row `y mod page_rows` of merged page `page_index[y // page_rows]`. The methods that measure each opening also store `tile_<method>_openings`. The two aperture fits store `blur_sigma_px` and `blur_usable` for each batch of tile rows measured together, about one page's worth, with `blur_tile_row` giving the first tile row of each batch.
+
+Each hole file is a standard `.npy` of 16-bit integers shaped (tile row, tile column, seed, 2). Entry `[r, c, s]` is where the opening of seed `s` lies, less the seed, (x, y) in thousandths of a pixel. The seed is `reference_seeds_px[k, s] + tile_shift_px[r, c]`, with `k = tile_reference[r, c]`, in the pixels of the tile. So the opening lies at column `tile_x0 + c × T + seed x + offset x` of the merged page and row `r × T + seed y + offset y` of the strip. Openings within about half a pitch of a tile's edge (3.5 px at a pitch of 6.76 px) are not measured, so one or two rows of openings are missing at every border between tile rows, and one or two columns at every border between tile columns. A 1,500-page segment of 10 µm tiles at a 142 nm pitch has about 71,000 tiles of 5,200 seeds, about 1.5 GB per method. Only the GPU path writes positions. A run whose pattern the GPU kernels do not take (a pitch above 27 px, or an opening shape they do not model) writes hole files with no openings found.
 
 The tile values are kept so that bins of another size, or another threshold, can be computed without reading the scan again:
 
@@ -450,6 +457,89 @@ The logs are in a folder beside the config file, named after it (`scans-logs` fo
 - The time left is an estimate from 30 pages, and from pages already in the file cache when the start command is run a second time.
 
 This was tested on this development PC: three synthetic scans of eight segments each, all on its one GPU, started, checked, stopped part way and started again. It has not run on the workstation, its four GPUs or real scans.
+
+## Map where every hole lies
+
+`registration_map.py` reads a stripe run and maps how far every opening lies from where the design puts it. Contour, flux and model give the centre of every opening; harmonic gives one lattice position per tile. The run must be of format `actis-stripes-3`, so a scan measured before positions were added is measured again.
+
+~~~powershell
+.\.venv\Scripts\python scripts\registration_map.py D:\ACTIS\scan-all --output D:\ACTIS\registration
+.\.venv\Scripts\python scripts\registration_map.py D:\ACTIS\scan-all --output D:\ACTIS\registration --placement D:\ACTIS\scan-pages.csv
+~~~
+
+### The design grid and the error
+
+The design of a hole array is a regular grid. Hole (i, j) belongs at `G(i, j) = O + i a + j b`, where `a` and `b` are the array's two steps. The array type (square, rectangular, staggered) and the step directions come from the reference image. The step lengths are the pitch measured on the reference, rounded to whole nm, or `--pitch-nm 142` (`--pitch-nm 142 200` for a rectangular array). The console prints the rounded and the measured steps. It warns when they differ by more than 0.25 nm, which points to a wrong pixel size. An array turned more than 1° from the pixel axes, or oblique, keeps its measured steps.
+
+A hole found at `P` has the error `E = P − G(i, j)`, with `G(i, j)` the grid point nearest `P`. Example: at a 142 nm pitch, a hole found at x = 1,000.3 nm has its nearest grid point at 7 × 142 = 994 nm, so its x error is 6.3 nm.
+
+Nearest grid point means an error is first known only within half a step, ±71 nm here. An error that grows past that across the map, such as a turn of 20 µrad over 10 mm (200 nm), is followed from each tile to its neighbour, between which it changes by far less than half a step, and the whole steps are put back. What cannot be put back is a jump of more than half a step between neighbouring tiles, such as a stage error of 100 nm between two pages: it reads as 100 − 142 = −42 nm.
+
+`O` is chosen so that the median tile has zero error, or the tile nearest `--origin-um X Y`. Its value does not change any difference between holes.
+
+### Six straight-line terms
+
+A straight-line fit of the tile errors against position, `E = t + M (X − X̄)`, gives the translation `t` and four terms in `M`: the x scale and y scale (ppm), the rotation and the orthogonality (µrad). Tiles far from the fit, beyond 4 robust standard deviations, are left out of it. The map is written twice, raw and without these six terms.
+
+A row of holes that was written 2 nm off stays in the map without the six terms. The fit takes only a small share of it. In a map of 100 rows with only the translation fitted, the translation is the mean, 2/100 = 0.02 nm, so the row reads 2 − 0.02 = 1.98 nm and the other 99 rows read −0.02 nm. The y scale takes at most another 0.06 nm, when the row is at the edge of the map. Only what every hole shares, a translation, scale, rotation or orthogonality of the whole array, is removed.
+
+### Rows of holes
+
+For each stripe, the errors are averaged along every row of holes, which gives the x and y error of each row in `rows.npz` and `rows.png`. Within one scan, a stage that moved during a row and a row written off cannot be told apart. Repeat scans and a 90° scan of the same area separate them.
+
+### Where the pages lie
+
+Without `--placement`, every segment is mapped on its own: x is the merged column and y the strip row, times the pixel size, so y grows downward as in the images.
+
+With `--placement`, every page is put where the stage says it was, and all segments share one map. The file is a CSV with one line per page:
+
+| Column | Contents |
+|---|---|
+| `stripe`, `vertical` | The segment, as in the board file names. |
+| `page` | The zero-based page of the segment's TIFFs. |
+| `x_um`, `y_um` | Where the centre of pixel (row 0, column 0) of board 1 of that page lies, in µm. |
+| `column_sign` | +1 if a later column lies at a larger x, −1 if at a smaller one. |
+| `row_sign` | +1 if a later row lies at a larger y, −1 if at a smaller one. |
+
+The header reader on the workstation writes it. `docs/registration-handoff.md` says how and what to check. The console and `registration.json` then give, per segment, how far each page lies from where the page before and its rows put it (`placement_checks`): along the stripe in ppm and its largest departure in nm, and across it in nm.
+
+### What it leaves behind
+
+In the output folder, one subfolder per method and per map (`scan` with `--placement`, otherwise one per segment):
+
+| File | Contents |
+|---|---|
+| `registration.json` | The design grid with any warnings, the placement checks and, per method and map, the origin, the six terms, the robust SD of the tile errors without them, the holes and tiles used, and the range of the within-pixel curve. |
+| `tiles.npz` | Per tile: segment, tile row and column, centre `x_um` and `y_um`, holes used and left out, `error_nm` (raw), `residual_nm` (without the six terms), `spread_nm` of its holes, and `in_fit`. |
+| `rows.npz` | Per stripe and row of holes: `y_um`, holes, `error_x_nm`, `error_y_nm`, `residual_x_nm`, `residual_y_nm` and `sd_y_nm`. Not for harmonic. |
+| `pixel.npz` | The mean error against where a hole's centre lies within its pixel, 0 to 1 in 20 bins, in the image's own x and y. |
+| `map.png`, `rows.png`, `pixel.png` | Pictures of the same. |
+
+A hole more than 5 standard deviations from its tile's mean, in x or y, is left out of the tile and the rows.
+
+### Checks before trusting a map
+
+- **Within the pixel.** `pixel.png` should be flat. A curve means the method's centre depends on where the opening falls on the pixel grid. On a synthetic 8-bit scan (80 nm squares, 142 nm pitch, 21 nm pixels, blur 0.7 px), contour's curve ran from −0.3 to +0.3 nm, and model's and flux's over 0.07 nm in all. The curve also shows in the rows: at 6.76 px per row, each row of holes lies 0.76 px further on, so its fraction of a pixel goes 0.20, 0.96, 0.72, 0.49, ... and contour's rows rise and fall by ±0.3 nm in a pattern that repeats every 4 to 5 rows. A row that is off lies at one fraction, so it also raises the one bin of that fraction.
+- **Methods agree.** The same map from model, flux and contour should show the same features.
+- **The design pitch.** A warning about rounding means the pixel size or the pitch is not what it seems.
+
+### How well it finds a hole
+
+On synthetic tiles (square openings of 3.6 px at a pitch of 6.77 px, each moved at random up to ±0.3 px), the found centre minus the true one had a standard deviation of:
+
+| Case | model | contour | flux |
+|---|---|---|---|
+| no noise, blur 0.7 px | 0.002 px | 0.010 px | 0.007 px |
+| 8 bit, noise 2 DN | 0.008 px | 0.013 px | 0.012 px |
+| blur 0.9 px / 1.1 px | 0.014 / 0.021 px | 0.015 / 0.016 px | 0.020 / 0.034 px |
+
+At 21 nm per pixel, 0.01 px is 0.21 nm. On a synthetic scan with one row of holes written 0.1 px (2.1 nm) low, the rows read 2.14 nm (model), 2.17 nm (flux) and 2.40 nm (contour) for that row, and the other rows had a standard deviation of 0.024, 0.018 and 0.20 nm.
+
+A method finds the centre of the opening as imaged. Anything that moves the image of an opening, such as an uneven blur or a tilted illumination, moves the found centre with it.
+
+### Time
+
+On this PC a map took 0.7 µs per hole, two passes over the hole files included: about 4 minutes per method for a 1,500-page segment of 350 million holes, read from the file cache. The maps were tested on synthetic scans only.
 
 ## Throughput and production boundary
 

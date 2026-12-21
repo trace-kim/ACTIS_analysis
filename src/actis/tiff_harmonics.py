@@ -66,12 +66,18 @@ def _fit(target, use, error, freq, region, cp):
     )
 
 
-def matched_cds(amplitude, noise, freq, region, cp):
-    """One CD per tile from its anchored complex orders. NaN where a test fails."""
-    cds = np.full(len(amplitude), np.nan)
-    if not len(amplitude):
-        return cds
-    pitch = region.pitch
+def lattice_shifts(amplitude, noise, freq, pitch):
+    """How far each tile's lattice lies from its anchor, from the phases of its orders.
+
+    `amplitude` holds each tile's complex orders at its anchor. For small
+    shifts, the phase of an order at frequency f moves by 2 pi f . d when
+    every opening of the tile moves by d, so d is the weighted least-squares
+    solution over the fundamental orders.
+
+    Returns the shift (x, y) per tile, in pixels, and whether it was found:
+    two fundamental orders in different directions, and all of them agreeing
+    with one shift to within a fraction of a period.
+    """
     radii = np.linalg.norm(freq, axis=1)
     size = np.abs(amplitude)
     fundamental = (radii <= 1.26 / pitch) & (size > 5 * noise[:, None])
@@ -87,12 +93,24 @@ def matched_cds(amplitude, noise, freq, region, cp):
     rx, ry = (weight * phase) @ fx, (weight * phase) @ fy
     det = np.where(resolved, a * c - b * b, 1.0)
     shift = np.stack(((c * rx - b * ry) / det, (a * ry - b * rx) / det), axis=1)
-    turn = np.exp(2j * np.pi * (shift @ freq.T))
     # Localization by phase requires residuals smaller than half a period and
     # a common displacement across the visible fundamental orders.
-    error = np.angle(amplitude * turn)
+    error = np.angle(amplitude * np.exp(2j * np.pi * (shift @ freq.T)))
     spread = (weight * error**2).sum(axis=1) / np.maximum(weight.sum(axis=1), 1e-300)
     resolved &= ~(np.linalg.norm(shift, axis=1) > 0.35 * pitch) & ~(spread > 0.18**2)
+    return shift, resolved
+
+
+def matched_cds(amplitude, noise, freq, region, cp):
+    """One CD per tile from its anchored complex orders. NaN where a test fails."""
+    cds = np.full(len(amplitude), np.nan)
+    if not len(amplitude):
+        return cds
+    pitch = region.pitch
+    radii = np.linalg.norm(freq, axis=1)
+    size = np.abs(amplitude)
+    shift, resolved = lattice_shifts(amplitude, noise, freq, pitch)
+    turn = np.exp(2j * np.pi * (shift @ freq.T))
     if region.shape not in SHAPES:
         return cds
     ellipse = region.shape == "ellipse"

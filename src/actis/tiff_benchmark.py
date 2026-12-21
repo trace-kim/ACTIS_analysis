@@ -324,11 +324,20 @@ def _measure_native_sites(tile, region, psf, run, cp):
     return per_tile
 
 
-def _measure_page(tiles, matches, templates, psf, run, cp):
+def _measure_page(tiles, matches, templates, psf, run, cp, positions=None):
     """Run the selected methods on the accepted tiles of one page.
 
     Returns one value per tile for each method, the valid openings per tile for
     the per-opening methods, and the blur the aperture fits used per reference.
+
+    A dict given as `positions` receives where the openings were found. For
+    contour, flux and model, a list per method of (tile, seed, offset) arrays,
+    one entry per opening tried: `tile` is the opening's tile as `matches[:,
+    0]` numbers it, `seed` its seed in the tile's reference, and `offset` its
+    centre less the seed (x, y) in pixels, NaN where none was found. The seed
+    lies at the reference seed plus the tile's shift, `matches[:, 2:]`. For
+    harmonic, a list of (tile, offset) arrays: how far each tile's lattice
+    lies from the reference anchor plus the tile's shift.
     """
     count = len(matches)
     references = matches[:, 1].astype(int)
@@ -355,15 +364,25 @@ def _measure_page(tiles, matches, templates, psf, run, cp):
                 )
         if "harmonic" in run.selected:
             with run.time("harmonic"):
-                column("harmonic")[group] = template.harmonic_cds(subset, shifts, cp)
+                cds, offsets = template.harmonic(subset, shifts, cp)
+            column("harmonic")[group] = cds
+            if positions is not None:
+                positions.setdefault("harmonic", []).append(
+                    (matches[group, 0].astype(np.int64), offsets)
+                )
         if not per_opening:
             continue
         if tiff_sites.supported(template.region):
+            found = {} if positions is not None else None
             per_tile, blur = tiff_sites.measure_group(
-                subset, template, shifts, psf, run, cp
+                subset, template, shifts, psf, run, cp, holes=found
             )
             if blur is not None:
                 blurs.append((int(reference), *blur))
+            for name, (tile, seed, offset) in (found or {}).items():
+                positions.setdefault(name, []).append(
+                    (matches[group[tile], 0].astype(np.int64), seed, offset)
+                )
         else:
             rows = [
                 _measure_native_sites(tile, template.geometry(shift), psf, run, cp)

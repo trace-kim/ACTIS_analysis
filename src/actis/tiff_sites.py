@@ -57,6 +57,7 @@ class Sites:
         )
 
     def contours(self, cp):
+        """Per site: width, height, contrast, and the outline's centre less the seed (x, y)."""
         pitch = self.region.pitch
         radius = 0.64 * pitch
         distance = np.linspace(0, radius, max(15, int(np.ceil(radius * 4)) + 1))
@@ -67,7 +68,7 @@ class Sites:
         bright = distance.searchsorted(max(0.7, 0.15 * pitch), side="right")
         ordered = _power_two(N_RAYS * (len(distance) - dark))
         count = N_RAYS * len(distance) + max(ordered, _power_two(N_RAYS * bright))
-        out = cp.empty((len(self.centers), 3), dtype=cp.float64)
+        out = cp.empty((len(self.centers), 5), dtype=cp.float64)
         if len(out):
             _kernels(cp).get_function("contours")(
                 (len(out),),
@@ -93,10 +94,11 @@ class Sites:
         return out.get()
 
     def flux(self, cp):
+        """Per site: flux on the seed, and the centre of the light less the seed (x, y)."""
         pitch = self.region.pitch
         half = int(np.ceil(0.64 * pitch + 0.7))
         ordered = _power_two((half * 2 + 1) ** 2)
-        out = cp.empty(len(self.centers), dtype=cp.float64)
+        out = cp.empty((len(self.centers), 3), dtype=cp.float64)
         if len(out):
             _kernels(cp).get_function("flux")(
                 (len(out),),
@@ -219,6 +221,7 @@ class PageFits:
     def __init__(self, sites, contours, neighbors, cp):
         self.cp, self.sites = cp, sites
         region, side, count = sites.region, sites.tiles.shape[-1], len(sites.tiles)
+        contours = contours[:, :3]  # width, height, contrast
         valid = np.isfinite(contours[:, 0])
         typical = np.median(contours[valid], axis=0)
         local = _tile_medians(contours, valid, sites, count)[sites.tile_id]
@@ -258,7 +261,8 @@ class PageFits:
     def solve(self, ids, steps, profile):
         library, sites = self.library, self.sites
         threads = _power_two((2 * self.half + 1) ** 2)
-        result = self.cp.empty((len(ids), 2), dtype="f4")
+        # Per opening: RMS residual, size, and the centre less the seed (x, y).
+        result = self.cp.empty((len(ids), 4), dtype="f4")
         _kernels(self.cp, max(512, threads)).get_function("fit_apertures")(
             (len(ids),),
             (threads,),
@@ -293,7 +297,7 @@ class PageFits:
 
         def trial(sigma):
             self.library.blur(sigma)
-            rmse, width = np.median(self.solve(self.picks, 3, True), axis=0)
+            rmse, width = np.median(self.solve(self.picks, 3, True)[:, :2], axis=0)
             profile.append((float(rmse), sigma, float(width)))
 
         for sigma in BLUR_CANDIDATES:
@@ -314,21 +318,38 @@ class PageFits:
         self.library.blur(self.sigma)
 
     def measure(self, name):
-        """One size per usable opening, NaN where the fit or the page's blur fails."""
-        size = self.solve(self.ids, 6 if name == "model" else 1, False)[:, 1]
-        return size if self.usable else np.full(len(size), np.nan, dtype=size.dtype)
+        """Per usable opening, the size and the centre less the seed (x, y).
+
+        NaN where the fit or the page's blur fails.
+        """
+        found = self.solve(self.ids, 6 if name == "model" else 1, False)[:, 1:]
+        if not self.usable:
+            found[:] = np.nan
+        return found[:, 0], found[:, 1:]
 
 
-def measure_group(tiles, template, shifts, psf, run, cp):
+def measure_group(tiles, template, shifts, psf, run, cp, holes=None):
     """Measure the openings of one page's tiles that matched one reference.
 
     Returns {method: (mean per tile, valid openings per tile)} and, when the
     aperture fits ran, the blur they used as (sigma x, sigma y, usable).
+
+    A dict given as `holes` receives, for contour, flux and model, where each
+    opening's centre was found: {method: (tile, seed, offset)}, one entry per
+    opening the method tried, with `tile` its tile among `tiles`, `seed` its
+    reference seed, and `offset` (x, y) its centre less the seed, in pixels,
+    NaN where the method found none. The seed lies at the reference seed plus
+    the tile's shift.
     """
     sites = Sites.matched(tiles, template.region, shifts, cp)
     attempted, count = len(sites.centers), len(tiles)
     names = [m for m in ("model", "differential") if m in run.selected]
     per_tile, blur = {}, None
+
+    def keep(name, which, offsets):
+        if holes is not None:
+            holes[name] = (sites.tile_id[which], sites.seed[which], offsets)
+
     if names or "contour" in run.selected:
         with run.time("contour"):
             contours = sites.contours(cp)
@@ -336,11 +357,14 @@ def measure_group(tiles, template, shifts, psf, run, cp):
             widths = contours[:, 0]
             per_tile["contour"] = tile_means(widths, sites.tile_id, count)
             run.record("contour", widths[np.isfinite(widths)], attempted)
+            keep("contour", slice(None), contours[:, 3:5])
     if "flux" in run.selected:
         with run.time("flux"):
-            signal = sites.flux(cp)
+            found = sites.flux(cp)
+        signal = found[:, 0]
         per_tile["flux"] = tile_means(signal, sites.tile_id, count)
         run.record("flux", signal[np.isfinite(signal)], attempted)
+        keep("flux", slice(None), found[:, 1:3])
     for name in names:
         run.record(name, [], attempted)
     if (
@@ -358,7 +382,9 @@ def measure_group(tiles, template, shifts, psf, run, cp):
         return per_tile, blur
     for name in names:
         with run.time(name):
-            values = fits.measure(name)
+            values, offsets = fits.measure(name)
         per_tile[name] = tile_means(values, sites.tile_id[fits.use], count)
         run.record(name, values[np.isfinite(values)], 0)
+        if name == "model":
+            keep(name, fits.use, offsets.astype(np.float64))
     return per_tile, blur

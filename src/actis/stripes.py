@@ -19,6 +19,21 @@ Every segment gets one .npz with the values of its tiles and of its bins.
 stripes.json lists them with the geometry a map needs. On request a second
 .npz keeps the outer columns of every merged page, which neighbouring stripes
 share, so the shift between stripes can be found without reading the scan again.
+
+The methods that find each opening's centre (contour, flux, model) also write
+where they found every opening, one .npy per method and segment, shaped (tile
+row, tile column, seed, 2): each opening's centre less its seed (x, y) in
+thousandths of a pixel, HOLE_NONE where none was found. A seed lies at the
+reference seed (`reference_seeds_px` in the segment's .npz) plus the tile's
+shift (`tile_shift_px`), in the pixels of the tile, so an opening lies at
+
+    merged column = tile_x0 + tile column x tile_size + seed x + shift x + offset x
+    strip row     = tile row x tile_size + seed y + shift y + offset y
+
+where strip rows run on from page to page: row r of page p is p x page_rows + r.
+Harmonic finds one lattice position per tile instead, kept in the .npz as
+`tile_harmonic_px`: how far the tile's lattice lies from the reference anchor
+(`reference_anchor_px`) plus the tile's shift.
 """
 
 import argparse
@@ -52,7 +67,7 @@ from .tiff_benchmark import (
 )
 from .tiff_tiles import prepare_reference, select_tiles
 
-FORMAT = "actis-stripes-2"
+FORMAT = "actis-stripes-3"
 MANIFEST = "stripes.json"
 NAME = re.compile(r"(\d+)_(\d+)_(\d+)\.tiff?", re.IGNORECASE)
 # Read this much of one board before moving to the next, so a hard disk reads
@@ -71,6 +86,12 @@ BIN_Y_UM = 100.0
 REJECT_SIGMA = 1.5
 # A pixel size outside this range, in µm, comes from a misread header.
 PIXEL_UM_RANGE = (0.005, 0.1)
+# The methods that find every opening's centre, whose centres are saved.
+HOLE_METHODS = ("contour", "flux", "model")
+# Saved hole centres are whole numbers of this many pixels, in int16. This
+# value marks an opening without one.
+HOLE_UNIT_PX = 0.001
+HOLE_NONE = -32768
 
 
 @dataclass(frozen=True)
@@ -372,6 +393,136 @@ def cut_tiles(page, tile, xp=np):
     return tiles, (ny, nx)
 
 
+class HoleFile:
+    """One method's hole centres for one segment, written a few tile rows at a time.
+
+    A standard .npy of int16 shaped (tile row, tile column, seed, 2). It is
+    written under a .part name. Its header, which holds the number of tile
+    rows, is written again with the final number when the segment ends.
+    """
+
+    def __init__(self, path, columns, seeds):
+        self.path = Path(path)
+        self.part = self.path.with_name(self.path.name + ".part")
+        self.columns, self.seeds, self.rows = columns, seeds, 0
+        self.file = self.part.open("wb")
+        self.start = self._header()
+
+    def _header(self):
+        self.file.seek(0)
+        np.lib.format.write_array_header_1_0(
+            self.file,
+            {
+                "descr": "<i2",
+                "fortran_order": False,
+                "shape": (self.rows, self.columns, self.seeds, 2),
+            },
+        )
+        return self.file.tell()
+
+    def append(self, block):
+        """Add tile rows, shaped (rows, columns, seeds, 2)."""
+        if block.shape[1:] != (self.columns, self.seeds, 2):
+            raise ValueError(f"Hole block {block.shape} does not fit {self.path.name}")
+        self.file.seek(0, os.SEEK_END)
+        self.file.write(np.ascontiguousarray(block, dtype="<i2").tobytes())
+        self.rows += len(block)
+
+    def finish(self):
+        """Write the final header and close. Returns the .part file."""
+        # More tile rows never need a longer header: numpy pads it to 64 bytes.
+        if self._header() != self.start:
+            raise RuntimeError(f"The header of {self.path.name} changed its length")
+        self.file.close()
+        return self.part
+
+    def discard(self):
+        self.file.close()
+        self.part.unlink(missing_ok=True)
+
+
+class Positions:
+    """Where every opening and every tile's lattice of one segment was found.
+
+    Batch by batch of tile rows, `add` keeps each accepted tile's shift
+    against its reference and the harmonic lattice offset, and writes the
+    centres of the openings into one HoleFile per method.
+    """
+
+    def __init__(self, folder, name, methods, columns, seeds):
+        self.columns, self.seeds = columns, seeds
+        self.files = {
+            m: HoleFile(Path(folder) / f"{name}_holes_{m}.npy", columns, seeds)
+            for m in HOLE_METHODS
+            if m in methods
+        }
+        self.shift, self.harmonic = [], [] if "harmonic" in methods else None
+
+    def add(self, rows, matches, found):
+        """Keep one batch: `rows` tile rows, the accepted `matches` and what
+        _measure_page put in its `positions` dict."""
+        size = rows * self.columns
+        shift = np.full((size, 2), np.nan, dtype=np.float32)
+        tiles = matches[:, 0].astype(np.int64)
+        shift[tiles] = matches[:, 2:4]
+        self.shift.append(shift.reshape(rows, self.columns, 2))
+        if self.harmonic is not None:
+            lattice = np.full((size, 2), np.nan, dtype=np.float32)
+            for tile, offset in found.get("harmonic", []):
+                lattice[tile] = offset
+            self.harmonic.append(lattice.reshape(rows, self.columns, 2))
+        for name, file in self.files.items():
+            block = np.full((size, self.seeds, 2), HOLE_NONE, dtype=np.int16)
+            for tile, seed, offset in found.get(name, []):
+                steps = np.asarray(offset, dtype=np.float64) / HOLE_UNIT_PX
+                kept = np.isfinite(steps).all(axis=1) & (abs(steps) < 32767).all(axis=1)
+                block[tile[kept], seed[kept]] = np.rint(steps[kept])
+            file.append(block.reshape(rows, self.columns, self.seeds, 2))
+
+    def arrays(self):
+        """The per-tile arrays for the segment's .npz, shaped (tile row, tile column, 2)."""
+        empty = np.empty((0, self.columns, 2), dtype=np.float32)
+        out = {"tile_shift_px": np.concatenate(self.shift) if self.shift else empty}
+        if self.harmonic is not None:
+            out["tile_harmonic_px"] = (
+                np.concatenate(self.harmonic) if self.harmonic else empty
+            )
+        return out
+
+    def finish(self):
+        """Close the hole files. Returns {method: (.part file, final file)}."""
+        return {m: (f.finish(), f.path) for m, f in self.files.items()}
+
+    def discard(self):
+        for file in self.files.values():
+            file.discard()
+
+
+def reference_arrays(templates):
+    """The reference lattices a segment's positions are given against."""
+    seeds = max(len(t.region.centers) for t in templates)
+    centers = np.full((len(templates), seeds, 2), np.nan)
+    for k, template in enumerate(templates):
+        centers[k, : len(template.region.centers)] = template.region.centers
+    return {
+        "reference_seeds_px": centers,
+        "reference_anchor_px": np.asarray(
+            [t.region.diagnostics["anchor_xy"] for t in templates], dtype=np.float64
+        ),
+        "reference_basis_px": np.asarray(
+            [t.region.basis for t in templates], dtype=np.float64
+        ),
+        "hole_unit_px": HOLE_UNIT_PX,
+        "hole_none": HOLE_NONE,
+    }
+
+
+def segment_files(entry):
+    """The files of a complete segment's entry in stripes.json."""
+    files = [entry[kept] for kept in ("result", "edges") if kept in entry]
+    return files + list(entry.get("holes", {}).values())
+
+
 def _board_pages(files, max_pages, seconds, notes, tifffile):
     """Yield (page index, one page per board) for the pages every board has.
 
@@ -449,6 +600,8 @@ def _measure_kept(tiles, matches, templates, run, cp, problems):
     After an error the batch is measured again one method at a time. A method
     that fails on its own gets no values in this batch, and its first error is
     kept in `problems`. An error after which the GPU no longer works is raised.
+
+    Returns what _measure_page returns, and the positions it found.
     """
 
     def counts():
@@ -459,18 +612,19 @@ def _measure_kept(tiles, matches, templates, run, cp, problems):
 
     saved = counts()
     try:
-        return _measure_page(tiles, matches, templates, None, run, cp)
+        found = {}
+        return (*_measure_page(tiles, matches, templates, None, run, cp, found), found)
     except Exception:
         if not gpu_works(cp):
             raise
         restore(saved)
-    selected, values, openings, blurs = run.selected, {}, {}, []
+    selected, values, openings, blurs, positions = run.selected, {}, {}, [], {}
     try:
         for name in selected:
             run.selected = (name,)
-            saved = counts()
+            saved, found = counts(), {}
             try:
-                part = _measure_page(tiles, matches, templates, None, run, cp)
+                part = _measure_page(tiles, matches, templates, None, run, cp, found)
             except Exception as error:
                 if not gpu_works(cp):
                     raise
@@ -480,15 +634,19 @@ def _measure_kept(tiles, matches, templates, run, cp, problems):
             values.update(part[0])
             openings.update(part[1])
             blurs.extend(part[2])
+            positions.update(found)
     finally:
         run.selected = selected
-    return values, openings, blurs
+    return values, openings, blurs, positions
 
 
-def _measure_rows(strip, first_row, templates, settings, tile, run, maps, cp, problems):
+def _measure_rows(
+    strip, first_row, templates, settings, tile, run, maps, positions, cp, problems
+):
     """Cut the whole rows of tiles at the top of `strip`, screen them and
     measure the accepted ones. Tile row 0 of the strip is tile row `first_row`
-    of the segment. A method that fails is noted in `problems`.
+    of the segment. Where the openings were found goes to `positions`. A
+    method that fails is noted in `problems`.
 
     Returns how many rows of tiles were cut, screened and accepted.
     """
@@ -508,12 +666,12 @@ def _measure_rows(strip, first_row, templates, settings, tile, run, maps, cp, pr
         matches = np.concatenate(matches)
         if 0 < len(matches) < len(tiles):
             tiles = tiles[cp.asarray(matches[:, 0], dtype=cp.int32)]
+    found = {}
     if len(matches):
-        maps.file(
-            position,
-            matches,
-            *_measure_kept(tiles, matches, templates, run, cp, problems),
-        )
+        *measured, found = _measure_kept(tiles, matches, templates, run, cp, problems)
+        maps.file(position, matches, *measured)
+    with run.time("positions"):
+        positions.add(ny, matches, found)
     return ny, ny * nx, len(matches)
 
 
@@ -536,18 +694,37 @@ def _tile_arrays(maps, columns):
     return tiles, blur
 
 
-def _measure_segment(segment, templates, settings, tiling, cp, live, tifffile):
+def _measure_segment(segment, templates, settings, tiling, cp, live, tifffile, folder):
     """Measure every tile of one segment and average the tiles into bins.
 
-    Returns the arrays to save, the edge strips if they are kept, and a
-    summary for the manifest.
+    Returns the arrays to save, the edge strips if they are kept, a summary
+    for the manifest, and the hole files written into `folder` as
+    {method: (.part file, final file)}. A segment that fails leaves no hole
+    file behind.
     """
+    opened = []
+    try:
+        *result, positions = _measure_strip(
+            segment, templates, settings, tiling, cp, live, tifffile, folder, opened
+        )
+        return (*result, positions.finish())
+    except BaseException:
+        for positions in opened:
+            positions.discard()
+        raise
+
+
+def _measure_strip(
+    segment, templates, settings, tiling, cp, live, tifffile, folder, opened
+):
+    """The work of _measure_segment. Returns its arrays, edges, summary and
+    Positions, which it also adds to `opened` as soon as its files exist."""
     tile, overlap = tiling.tile, settings["overlap_px"]
     edge = settings["edge_columns"]
     methods = tuple(settings["methods"])
     run, maps = Run(cp, live, methods), TileMaps(methods)
     notes, seams, left, right, page_index, problems = [], [], [], [], [], {}
-    layout = across = strip = None
+    layout = across = strip = positions = None
     tested = accepted = rows = 0
     start = perf_counter()
     pages = _board_pages(
@@ -573,6 +750,11 @@ def _measure_segment(segment, templates, settings, tiling, cp, live, tifffile):
                 kept_columns = slice(
                     across.first_column, across.first_column + across.tiles * tile
                 )
+                seeds = max(len(t.region.centers) for t in templates)
+                positions = Positions(
+                    folder, segment.name, methods, across.tiles, seeds
+                )
+                opened.append(positions)
             for path, board in zip(segment.files, boards):
                 if (board.shape, board.dtype) != layout:
                     raise ValueError(
@@ -589,7 +771,16 @@ def _measure_segment(segment, templates, settings, tiling, cp, live, tifffile):
             page_index.append(index)
             if len(strip) >= tile:
                 cut, screened, kept = _measure_rows(
-                    strip, rows, templates, settings, tile, run, maps, cp, problems
+                    strip,
+                    rows,
+                    templates,
+                    settings,
+                    tile,
+                    run,
+                    maps,
+                    positions,
+                    cp,
+                    problems,
                 )
                 strip = strip[cut * tile :]
                 rows += cut
@@ -607,6 +798,7 @@ def _measure_segment(segment, templates, settings, tiling, cp, live, tifffile):
     size = tiling.bin_rows, across.bin_tiles
     sigma = settings["reject_sigma"]
     arrays = {f"tile_{name}": array for name, array in tiles.items()}
+    arrays.update(positions.arrays(), **reference_arrays(templates))
     rows_of_bins, columns_of_bins = bin_ranges(rows, size, across)
     summary_methods = run.methods()
     for name in methods:
@@ -693,7 +885,7 @@ def _measure_segment(segment, templates, settings, tiling, cp, live, tifffile):
             "stripe": segment.stripe,
             "vertical": segment.vertical,
         }
-    return arrays, edges, summary
+    return arrays, edges, summary, positions
 
 
 def _earlier_segments(output, settings):
@@ -971,7 +1163,7 @@ def measure_stripes(
             matches = select_tiles(tile, [template], min_corr, cp)
             if not len(matches):
                 raise ValueError("Reference tile failed its own correlation check")
-            values, _, _ = _measure_kept(
+            values, *_ = _measure_kept(
                 tile, matches, [template], Run(cp, live, methods), cp, refused
             )
             for name in methods:
@@ -990,6 +1182,12 @@ def measure_stripes(
             "gpu_pci_bus": pci,
             "reference_shapes": [t.region.shape for t in templates],
             "reference_pitch_px": [float(t.region.pitch) for t in templates],
+            # The lattice of each reference: square, rectangular, staggered or
+            # oblique, and its two steps (x, y) in pixels.
+            "reference_lattices": [t.region.lattice for t in templates],
+            "reference_basis_px": [t.region.basis.tolist() for t in templates],
+            "hole_methods": [m for m in HOLE_METHODS if m in methods],
+            "hole_unit_px": HOLE_UNIT_PX,
             # What each method measured on each reference tile itself, None
             # for nothing, and the error of a method that failed there.
             "reference_values": checks,
@@ -1003,11 +1201,7 @@ def measure_stripes(
             if (
                 entry
                 and entry["status"] == "complete"
-                and all(
-                    (output / entry[kept]).is_file()
-                    for kept in ("result", "edges")
-                    if kept in entry
-                )
+                and all((output / name).is_file() for name in segment_files(entry))
             ):
                 say(f"{segment.name}: measured by an earlier run")
                 continue
@@ -1018,10 +1212,10 @@ def measure_stripes(
                 "vertical": segment.vertical,
                 "files": [path.relative_to(root).as_posix() for path in segment.files],
             }
-            lost = None
+            lost = holes = None
             try:
-                arrays, edges, summary = _measure_segment(
-                    segment, templates, settings, tiling, cp, live, tifffile
+                arrays, edges, summary, holes = _measure_segment(
+                    segment, templates, settings, tiling, cp, live, tifffile, output
                 )
             except (OSError, ValueError, tifffile.TiffFileError) as error:
                 entry.update(status="failed", error=str(error))
@@ -1053,6 +1247,9 @@ def measure_stripes(
                         np.savez(out, **edges)
                 with _replacing(output / entry["result"]) as out:
                     np.savez_compressed(out, **arrays)
+                for part, path in holes.values():
+                    replace(part, path)
+                entry["holes"] = {m: path.name for m, (_, path) in holes.items()}
                 saved = perf_counter() - saving
                 entry["seconds"]["save"] = saved
                 entry["seconds"]["total"] += saved
