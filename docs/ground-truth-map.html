@@ -1,0 +1,1207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>One 0° scan and one 90° scan into one map: the procedure and why it works</title>
+<style>
+/* One reading column of about 70 characters; figures widen to 1060 px. All maps share one colour scale unless a figure shows its own. */
+:root {
+  color-scheme: light;
+  --paper: #ffffff; --wash: #f2f4f7; --ink: #17202b; --muted: #55606d; --line: #dce1e7; --axis: #b9c1cb;
+  --accent: #0b6b6f; --accent-wash: #e3f1f1;
+  --s1: #257de0; --ref: #6f7a87;
+  --head: Bahnschrift, "DIN Alternate", "Roboto Condensed", "Segoe UI", system-ui, sans-serif;
+  --text: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+html[lang=ko] {
+  --head: Bahnschrift, Pretendard, "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  --text: Pretendard, "Segoe UI Variable Text", "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --paper: #12171d; --wash: #1a2129; --ink: #e6ebf1; --muted: #a3adb9; --line: #2a333e; --axis: #46515e;
+    --accent: #5cc7c7; --accent-wash: #16302f;
+    --s1: #338ced; --ref: #8a95a2;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 18px/1.6 var(--text); }
+html[lang=ko] body { line-height: 1.75; word-break: keep-all; overflow-wrap: break-word; }
+main { max-width: 1100px; margin: 0 auto; padding: 56px 20px 96px; }
+.col { max-width: 43rem; }
+h1, h2, h3 { font-family: var(--head); font-weight: 600; line-height: 1.2; margin: 0; text-wrap: balance; }
+html[lang=ko] :is(h1, h2, h3) { line-height: 1.3; }
+h1 { font-size: clamp(2.1rem, 4.8vw, 3.1rem); letter-spacing: -0.01em; }
+h2 { font-size: clamp(1.7rem, 3.4vw, 2.15rem); margin-top: 96px; }
+h3 { font-size: 1.35rem; }
+p { margin: 16px 0 0; }
+.lede { font-size: 1.25rem; line-height: 1.55; margin-top: 22px; }
+b, strong { font-weight: 650; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* The method, in a box */
+.method { margin-top: 34px; padding: 24px 28px 26px; background: var(--accent-wash); border-radius: 10px; max-width: 47rem; }
+.method h2 { margin: 0; font-size: 1.45rem; }
+.method ol { margin: 14px 0 0; padding-left: 1.5rem; font-size: 1.14rem; line-height: 1.5; }
+.method li { margin-top: 10px; padding-left: 4px; }
+.method li::marker { font-family: var(--head); font-weight: 600; }
+.method p { margin-top: 18px; }
+
+/* Math: variables in an italic serif, display equations numbered at the right */
+var { font-family: Cambria, "STIX Two Text", "Times New Roman", Times, serif; font-style: italic; font-size: 1.08em; padding-right: 0.07em; }
+sub var, sup var { padding-right: 0.04em; }
+.m { white-space: nowrap; }
+.m sub, .m sup, .eq sub, .eq sup { font-size: 0.72em; line-height: 0; }
+.eq { display: flex; align-items: center; gap: 18px; margin-top: 16px; padding: 13px 18px; background: var(--wash); border-radius: 8px; max-width: 43rem; font-size: 1.12rem; line-height: 1.5; }
+.eq .f { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; padding: 2px 0; }
+.eq .f div + div { margin-top: 6px; }
+.eq .no { color: var(--muted); font-variant-numeric: tabular-nums; }
+.eq .gap { display: inline-block; width: 1.8em; }
+dl.symbols { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 22px; margin: 22px 0 6px; max-width: 43rem; }
+dl.symbols dt { white-space: nowrap; }
+dl.symbols dd { margin: 0; }
+
+/* After each derivation: the same thing in nine numbers, then on a full simulated map */
+.try { margin-top: 34px; padding: 2px 0 6px 22px; border-left: 3px solid var(--line); }
+.try h3 { font-size: 1.15rem; color: var(--muted); }
+.try > :is(.side, figure, .grids, .controls) { margin-top: 18px; }
+
+/* Figures */
+figure { margin: 26px 0 0; }
+figcaption, .cap { margin-top: 14px; color: var(--muted); font-size: 0.95rem; line-height: 1.5; max-width: 43rem; }
+html[lang=ko] :is(figcaption, .cap) { line-height: 1.6; }
+.maps { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
+.panel { flex: 1 1 170px; min-width: 150px; max-width: 290px; }
+.panel.small { flex: 0 1 200px; }
+.name { display: flex; align-items: center; gap: 8px; min-height: 2.9em; padding-bottom: 6px; font-size: 0.95rem; line-height: 1.3; font-weight: 600; }
+.name small { display: block; font-weight: 400; color: var(--muted); font-size: 0.86rem; }
+.name svg { flex: none; width: 20px; height: 20px; color: var(--muted); }
+canvas.map {
+  display: block; width: 100%; aspect-ratio: 1; image-rendering: pixelated; border-radius: 3px;
+  outline: 1px solid var(--line); outline-offset: 0;
+  background: repeating-linear-gradient(45deg, var(--wash) 0 4px, var(--line) 4px 5px);
+}
+.frame { position: relative; }
+.ring { position: absolute; border: 3px solid var(--paper); box-shadow: 0 0 0 2px var(--ink); border-radius: 50%; pointer-events: none; transform: translate(-50%, -50%); width: 24px; height: 24px; }
+.op { flex: none; align-self: center; padding-top: 2.9em; font: 500 2rem/1 var(--head); color: var(--muted); }
+.rule { flex: none; align-self: stretch; width: 1px; background: var(--line); margin: 0 4px; }
+
+/* A picture with its few sentences beside it */
+.side { display: grid; grid-template-columns: minmax(0, 290px) minmax(0, 1fr); gap: 8px 30px; align-items: start; margin-top: 22px; }
+.side.narrow { grid-template-columns: minmax(0, 200px) minmax(0, 1fr); }
+.side > div > p:first-child { margin-top: 2.6em; }
+.side p { max-width: 36rem; }
+
+/* Number grids of the small example */
+.grids { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: flex-start; margin-top: 20px; }
+.grids .op { padding-top: 0; align-self: center; margin-top: 2.2em; }
+.gp .name { min-height: 2.4em; }
+/* every grid has the same 54 px pitch; a stripe is drawn by letting its squares touch */
+table.ng { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.ng td, .ng th { padding: 0; text-align: center; vertical-align: middle; }
+.ng td.c { width: 54px; height: 54px; }
+.ng td.c i { display: grid; place-items: center; width: 48px; height: 48px; margin: 3px; font: 600 1.15rem/1 var(--text); font-style: normal; color: var(--ink); border-radius: 3px; }
+.ng.cols td.c i { width: 46px; height: 54px; margin: 0 4px; border-radius: 0; }
+.ng.rows td.c i { width: 54px; height: 46px; margin: 4px 0; border-radius: 0; }
+.ng th { min-width: 22px; height: 26px; font-weight: 500; font-size: 0.88rem; color: var(--muted); }
+.ng th.rowno { padding-right: 6px; }
+.ng th.lab { padding: 0 8px 0 0; text-align: right; white-space: nowrap; color: var(--accent); font-weight: 650; }
+.ng th.top { padding: 0 0 0 14px; white-space: nowrap; color: var(--accent); font-weight: 650; }
+.ng td.x { width: 54px; height: 40px; color: var(--accent); font: 700 1.15rem/1 var(--text); }
+.ng td.x.right { height: 54px; padding-left: 14px; }
+
+/* Colour scale legends */
+.scale { display: flex; align-items: center; gap: 12px; margin-top: 16px; font-size: 0.9rem; color: var(--muted); flex-wrap: wrap; }
+.scale .bar { width: 220px; height: 12px; border-radius: 2px; outline: 1px solid var(--line); }
+.scale .ticks { display: flex; justify-content: space-between; width: 220px; }
+.scale .stack { display: grid; gap: 3px; }
+
+/* Controls */
+.controls { display: flex; flex-wrap: wrap; gap: 14px 30px; align-items: end; margin-top: 24px; padding: 16px 18px; background: var(--wash); border-radius: 8px; }
+.ctl { display: grid; gap: 4px; font-size: 0.95rem; min-width: 190px; flex: 1 1 190px; max-width: 280px; }
+.ctl > span { display: flex; justify-content: space-between; gap: 10px; }
+.ctl output { font-weight: 650; font-variant-numeric: tabular-nums; }
+input[type=range] { width: 100%; accent-color: var(--accent); height: 28px; margin: 0; }
+button {
+  font: 600 0.98rem var(--text); color: var(--ink); background: var(--paper); border: 1.5px solid var(--axis);
+  border-radius: 6px; padding: 9px 16px; cursor: pointer; min-height: 44px;
+}
+button:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Readouts: one number, one short label */
+.reads { display: flex; flex-wrap: wrap; gap: 18px 32px; margin-top: 14px; }
+.read { flex: 0 1 220px; min-width: 150px; }
+.read b { display: block; font: 600 2.3rem/1.05 var(--head); }
+.read > span { display: block; margin-top: 4px; font-size: 0.95rem; line-height: 1.4; color: var(--muted); }
+.reads-title { margin-top: 28px; font-size: 0.95rem; color: var(--muted); }
+
+/* Steps */
+.reads + .cap, .reads + figcaption { margin-top: 18px; }
+.steps { list-style: none; margin: 36px 0 0; padding: 0; counter-reset: step; }
+.steps > li { counter-increment: step; display: grid; grid-template-columns: 3rem minmax(0, 1fr); gap: 0 18px; margin-top: 60px; }
+.steps > li:first-child { margin-top: 0; }
+.steps > li::before {
+  content: counter(step); font: 600 1.5rem/3rem var(--head); width: 3rem; height: 3rem; text-align: center;
+  border-radius: 50%; background: var(--ink); color: var(--paper);
+}
+.steps h3 { padding-top: 0.55rem; }
+.after { margin-top: 60px; }
+
+.note { margin-top: 30px; padding: 16px 20px; background: var(--wash); border-left: 4px solid var(--accent); border-radius: 0 8px 8px 0; max-width: 43rem; }
+.note p:first-child { margin-top: 0; }
+ul.plain { margin: 16px 0 0; padding-left: 1.3rem; max-width: 43rem; }
+ul.plain li { margin-top: 12px; }
+table.rows3 { border-collapse: collapse; margin-top: 16px; font-size: 0.97rem; font-variant-numeric: tabular-nums; }
+table.rows3 th, table.rows3 td { text-align: left; padding: 8px 22px 8px 0; border-bottom: 1px solid var(--line); font-weight: 400; }
+table.rows3 thead th { font-weight: 650; border-bottom: 2px solid var(--ink); }
+
+/* Chart */
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { font-family: var(--text); font-size: 14.5px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 26px; font-size: 0.95rem; margin-bottom: 10px; }
+.legend > span { display: inline-flex; align-items: center; gap: 8px; }
+.legend svg { width: 22px; height: 16px; overflow: visible; }
+
+#tip {
+  position: fixed; z-index: 10; pointer-events: none; padding: 7px 11px; border-radius: 6px; background: var(--ink); color: var(--paper);
+  font-size: 0.9rem; line-height: 1.35; font-variant-numeric: tabular-nums; opacity: 0; transition: opacity 0.08s; max-width: 280px;
+}
+#tip.on { opacity: 1; }
+@media (max-width: 700px) {
+  body { font-size: 17px; }
+  main { padding-top: 32px; }
+  .op { padding-top: 0; flex-basis: 100%; text-align: center; }
+  .grids .op { flex-basis: auto; margin-top: 2.2em; }
+  .rule { display: none; }
+  .steps > li { grid-template-columns: 1fr; }
+  .steps > li::before { margin-bottom: 10px; }
+  .side, .side.narrow { grid-template-columns: 1fr; }
+  .side > div > p:first-child { margin-top: 8px; }
+  .side .panel { max-width: 290px; }
+  .method { padding: 20px 20px 22px; }
+  .try { padding-left: 14px; }
+  .eq { font-size: 1rem; padding: 11px 12px; gap: 10px; }
+  .eq .f { white-space: normal; }
+  .eq .gap { width: 1em; }
+  dl.symbols { grid-template-columns: 1fr; gap: 2px; }
+  dl.symbols dd { margin-bottom: 10px; }
+}
+@media print { .controls, #tip { display: none; } h2 { break-after: avoid; } figure, .note, .side { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="g0" viewBox="0 0 20 20"><rect x="1" y="1" width="18" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6 3.5v13M10 3.5v13M14 3.5v13" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="g90" viewBox="0 0 20 20"><rect x="1" y="1" width="18" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3.5 6h13M3.5 10h13M3.5 14h13" stroke="currentColor" stroke-width="2"/></symbol>
+</svg>
+<main>
+
+<header>
+  <h1 class="col">One 0° scan and one 90° scan into one map: the procedure and why it works</h1>
+  <p class="lede col">Median subtraction keeps the fluctuation along each stripe and loses the information between stripes. A 90° scan of the same area still has that information. This page states the procedure for one pair of scans, derives every step from a model of what a scan measures, and checks every step twice: with nine numbers by hand, and on simulated full-size maps.</p>
+
+  <section class="method" aria-labelledby="method-title">
+    <h2 id="method-title">The procedure</h2>
+    <p>For one pair, which is one 0° scan <span class="m"><var>A</var></span> and one 90° scan <span class="m"><var>B</var></span>:</p>
+    <ol>
+      <li><b>Line up.</b> Lay the 90° map on the 0° map, so that each place on the mask lies on itself.</li>
+      <li><b>Subtract.</b> <span class="m"><var>D</var> = <var>A</var> − <var>B</var></span>. The mask cancels. Only the stripe offsets of both scans are left.</li>
+      <li><b>Remove the offsets.</b> The median of <span class="m"><var>D</var></span> inside a stripe is the offset of that stripe. Subtract it from the stripe. Do the 0° stripes, then the 90° stripes, and repeat until nothing changes.</li>
+      <li><b>Average.</b> The two corrected maps now agree up to noise. Their average, set to median 0, is the map of this pair.</li>
+    </ol>
+    <p>Do this for each of the three pairs separately. The average of the three maps is the true fluctuation map, their spread is the repeatability, and a raw scan minus the true map is the residual map of that scan.</p>
+    <p>The sections below take the steps in the order 2, 3, 4, 1, because the reason for step 1 rests on steps 2 and 3.</p>
+  </section>
+</header>
+
+<section>
+  <h2 class="col">What a scan measures</h2>
+  <dl class="symbols">
+    <dt><span class="m">(<var>x</var>, <var>y</var>)</span></dt><dd>a place on the mask. <span class="m"><var>x</var></span> runs left to right, <span class="m"><var>y</var></span> runs top to bottom.</dd>
+    <dt><span class="m"><var>m</var>(<var>x</var>, <var>y</var>)</span></dt><dd>the CD of the mask at that place. This is what we want.</dd>
+    <dt><span class="m"><var>A</var>(<var>x</var>, <var>y</var>)</span></dt><dd>the reading of the 0° scan at that place. Its stripes run top to bottom, so the stripe number <span class="m"><var>i</var></span> depends only on <span class="m"><var>x</var></span>.</dd>
+    <dt><span class="m"><var>B</var>(<var>x</var>, <var>y</var>)</span></dt><dd>the reading of the 90° scan at that place, after its map is turned back and laid on the 0° map. Its stripes run left to right, so the stripe number <span class="m"><var>j</var></span> depends only on <span class="m"><var>y</var></span>.</dd>
+    <dt><span class="m"><var>a</var><sub><var>i</var></sub></span>, <span class="m"><var>b</var><sub><var>j</var></sub></span></dt><dd>the offset of 0° stripe <span class="m"><var>i</var></span> and of 90° stripe <span class="m"><var>j</var></span>: one unknown constant for each stripe.</dd>
+    <dt><span class="m"><var>ε</var><sub><var>A</var></sub></span>, <span class="m"><var>ε</var><sub><var>B</var></sub></span></dt><dd>the noise of each reading: independent from reading to reading, mean 0, standard deviation <span class="m"><var>σ</var></span>.</dd>
+  </dl>
+  <div class="eq" id="eq-1"><div class="f"><div><var>A</var>(<var>x</var>, <var>y</var>) = <var>m</var>(<var>x</var>, <var>y</var>) + <var>a</var><sub><var>i</var></sub> + <var>ε</var><sub><var>A</var></sub>(<var>x</var>, <var>y</var>),<span class="gap"></span><var>i</var> = <var>i</var>(<var>x</var>)</div></div><div class="no">(1)</div></div>
+  <div class="eq" id="eq-2"><div class="f"><div><var>B</var>(<var>x</var>, <var>y</var>) = <var>m</var>(<var>x</var>, <var>y</var>) + <var>b</var><sub><var>j</var></sub> + <var>ε</var><sub><var>B</var></sub>(<var>x</var>, <var>y</var>),<span class="gap"></span><var>j</var> = <var>j</var>(<var>y</var>)</div></div><div class="no">(2)</div></div>
+  <p class="col">The one assumption is that within a stripe the tool adds a constant and nothing else. Median subtraction rests on the same assumption: it takes the fluctuation along a stripe to be the mask's. What happens when the assumption fails is in the last section.</p>
+  <p class="col"><b>Median subtraction in this notation.</b> Write <span class="m">med<sub><var>i</var></sub>[·]</span> for the median over all cells of stripe <span class="m"><var>i</var></span>. A constant can be taken out of a median, so</p>
+  <div class="eq" id="eq-3"><div class="f"><div>med<sub><var>i</var></sub>[<var>A</var>] = <var>a</var><sub><var>i</var></sub> + <var>M</var><sub><var>i</var></sub>,<span class="gap"></span><var>M</var><sub><var>i</var></sub> = med<sub><var>i</var></sub>[<var>m</var> + <var>ε</var><sub><var>A</var></sub>] ≈ med<sub><var>i</var></sub>[<var>m</var>]</div></div><div class="no">(3)</div></div>
+  <p class="col">and subtracting it from the stripe gives</p>
+  <div class="eq" id="eq-4"><div class="f"><div><var>A</var> − med<sub><var>i</var></sub>[<var>A</var>] = <var>m</var>(<var>x</var>, <var>y</var>) − <var>M</var><sub><var>i</var></sub> + <var>ε</var><sub><var>A</var></sub>(<var>x</var>, <var>y</var>)</div></div><div class="no">(4)</div></div>
+  <p class="col">The offset <span class="m"><var>a</var><sub><var>i</var></sub></span> of the tool is gone, and with it <span class="m"><var>M</var><sub><var>i</var></sub></span>, the level of the mask itself in that stripe. <span class="m"><var>M</var><sub><var>i</var></sub></span> is the information between stripes. Equation (4) has the same form as (1), with the unknown constant <span class="m">−<var>M</var><sub><var>i</var></sub></span> where <span class="m"><var>a</var><sub><var>i</var></sub></span> was. So a raw map and a median-subtracted map pose the same problem: one unknown constant per stripe. Everything below holds for both, and the proof that both give the same map comes after step 1.</p>
+
+  <div class="try">
+    <h3>In nine numbers</h3>
+    <p class="col">A mask of 3 × 3 places, without noise. The 0° scan has the stripes A, B, C with the offsets <span class="m"><var>a</var></span> = (+3, −2, +1). The 90° scan has the stripes 1, 2, 3 with the offsets <span class="m"><var>b</var></span> = (−1, +2, 0).</p>
+    <div class="grids">
+      <div class="gp"><div class="name"><span>The mask <span class="m"><var>m</var></span><small>what we want</small></span></div><div data-g="mask"></div></div>
+      <div class="gp"><div class="name"><svg><use href="#g0"/></svg><span>0° scan <span class="m"><var>A</var></span><small>equation (1)</small></span></div><div data-g="s0"></div></div>
+      <div class="gp"><div class="name"><svg><use href="#g90"/></svg><span>90° scan <span class="m"><var>B</var></span><small>equation (2)</small></span></div><div data-g="s90"></div></div>
+    </div>
+    <p class="col">Along a stripe the readings are right: stripe A of the 0° scan reads −1, 1, 0 and the mask there is −4, −2, −3. Both go up by 2, then down by 1. From stripe to stripe they are wrong: the top row of the mask is −4, −1, 2, and the 0° scan reads −1, −3, 3.</p>
+  </div>
+
+  <div class="try">
+    <h3>On a full simulated map</h3>
+    <p class="col">A simulated mask of 96 × 96 cells, scanned by a simulated tool that follows (1) and (2). Each scan has 12 stripes of 8 cells width. Every reading has noise, a few readings are bad (off by 3 to 6), and the 90° map lies a few cells off the 0° map. Every picture and number below is computed in your browser from these scans. None of it is real ACTIS data. The spread of the mask itself is 1, and all numbers are in that unit.</p>
+    <div class="controls">
+      <label class="ctl"><span>Size of the stripe offsets <output id="o-off"></output></span><input type="range" id="c-off" min="0" max="2" step="0.1" value="1"></label>
+      <label class="ctl"><span><span>Noise of each reading, <span class="m"><var>σ</var></span></span> <output id="o-noise"></output></span><input type="range" id="c-noise" min="0.05" max="0.5" step="0.05" value="0.3"></label>
+      <label class="ctl"><span>Bad readings <output id="o-bad"></output></span><input type="range" id="c-bad" min="0" max="5" step="0.5" value="1"></label>
+      <button type="button" id="c-new">New mask</button>
+    </div>
+    <figure>
+      <div class="maps">
+        <div class="panel"><div class="name"><span>The mask <span class="m"><var>m</var></span><small>what we want</small></span></div><canvas class="map" id="m-true"></canvas></div>
+        <div class="panel"><div class="name"><svg><use href="#g0"/></svg><span>0° scan <span class="m"><var>A</var></span><small>as measured</small></span></div><canvas class="map" id="m-a"></canvas></div>
+        <div class="panel"><div class="name"><svg><use href="#g90"/></svg><span>90° scan <span class="m"><var>B</var></span><small>as measured</small></span></div><canvas class="map" id="m-b"></canvas></div>
+      </div>
+      <div class="scale" id="scale-main"></div>
+      <figcaption>The offsets <span class="m"><var>a</var><sub><var>i</var></sub></span> show as vertical bands in the 0° scan, the offsets <span class="m"><var>b</var><sub><var>j</var></sub></span> as horizontal bands in the 90° scan.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section>
+  <h2 class="col">Step 2. Subtract: why the mask cancels</h2>
+  <p class="col">Subtract (2) from (1) at the same place:</p>
+  <div class="eq" id="eq-5"><div class="f"><div><var>D</var>(<var>x</var>, <var>y</var>) = <var>A</var>(<var>x</var>, <var>y</var>) − <var>B</var>(<var>x</var>, <var>y</var>) = <var>a</var><sub><var>i</var></sub> − <var>b</var><sub><var>j</var></sub> + <var>ε</var><sub><var>A</var></sub> − <var>ε</var><sub><var>B</var></sub></div></div><div class="no">(5)</div></div>
+  <p class="col"><span class="m"><var>m</var>(<var>x</var>, <var>y</var>)</span> stands in both readings with the same value, because both scans read the same place of the same mask. It cancels exactly, whatever the mask looks like. This is also why the maps must be lined up first (step 1).</p>
+  <p class="col">What is left depends on the place only through the two stripe numbers. In the block where 0° stripe <span class="m"><var>i</var></span> crosses 90° stripe <span class="m"><var>j</var></span>, every cell of <span class="m"><var>D</var></span> has the same expected value <span class="m"><var>a</var><sub><var>i</var></sub> − <var>b</var><sub><var>j</var></sub></span>. The noise of <span class="m"><var>D</var></span> has the standard deviation <span class="m"><var>σ</var>√2</span>, because two independent noises are subtracted.</p>
+  <p class="col"><b>Enough information, except for one constant.</b> With <span class="m"><var>I</var></span> stripes in the 0° scan and <span class="m"><var>J</var></span> stripes in the 90° scan there are <span class="m"><var>I</var>·<var>J</var></span> crossing blocks and only <span class="m"><var>I</var> + <var>J</var></span> unknown offsets. In the simulation that is 144 blocks of 64 cells each, for 24 unknowns. But</p>
+  <div class="eq" id="eq-6"><div class="f"><div>(<var>a</var><sub><var>i</var></sub> + <var>c</var>) − (<var>b</var><sub><var>j</var></sub> + <var>c</var>) = <var>a</var><sub><var>i</var></sub> − <var>b</var><sub><var>j</var></sub><span class="gap"></span>for any <var>c</var></div></div><div class="no">(6)</div></div>
+  <p class="col">Adding the same number to every offset of both scans changes none of the differences. So <span class="m"><var>D</var></span> fixes all offsets up to one common constant. Nothing else stays open: if two sets of offsets give the same differences, then <span class="m"><var>a</var><sub><var>i</var></sub> − <var>a</var>′<sub><var>i</var></sub> = <var>b</var><sub><var>j</var></sub> − <var>b</var>′<sub><var>j</var></sub></span> for every <span class="m"><var>i</var></span> and every <span class="m"><var>j</var></span>, and that is possible only if both sides are one and the same constant.</p>
+
+  <div class="try">
+    <h3>In nine numbers</h3>
+    <div class="grids">
+      <div class="gp"><div class="name"><svg><use href="#g0"/></svg><span>0° scan <span class="m"><var>A</var></span></span></div><div data-g="s0"></div></div>
+      <div class="op">−</div>
+      <div class="gp"><div class="name"><svg><use href="#g90"/></svg><span>90° scan <span class="m"><var>B</var></span></span></div><div data-g="s90"></div></div>
+      <div class="op">=</div>
+      <div class="gp"><div class="name"><span>Difference <span class="m"><var>D</var></span></span></div><div data-g="diff"></div></div>
+    </div>
+    <p class="col">The mask is gone. Each number is <span class="m"><var>a</var><sub><var>i</var></sub> − <var>b</var><sub><var>j</var></sub></span> of its block, as (5) says. Top left: (+3) − (−1) = 4. Bottom right: (+1) − 0 = 1.</p>
+  </div>
+
+  <div class="try">
+    <h3>On a full simulated map</h3>
+    <div class="side">
+      <div class="panel"><div class="name"><span><span class="m"><var>D</var> = <var>A</var> − <var>B</var></span></span></div><canvas class="map" id="m-diff"></canvas></div>
+      <div>
+        <p>The mask is gone from the picture. Each rectangle is one block with its value <span class="m"><var>a</var><sub><var>i</var></sub> − <var>b</var><sub><var>j</var></sub></span>, plus noise. The vertical bands are the <span class="m"><var>a</var><sub><var>i</var></sub></span>, the horizontal bands are the <span class="m"><var>b</var><sub><var>j</var></sub></span>.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2 class="col">Step 3. Why the median of the difference in a stripe is the offset of the stripe</h2>
+  <p class="col">Take all cells of <span class="m"><var>D</var></span> that lie in 0° stripe <span class="m"><var>i</var></span>. By (5), <span class="m"><var>a</var><sub><var>i</var></sub></span> is the same in all of them. The rest changes from cell to cell: <span class="m"><var>b</var><sub><var>j</var></sub></span> takes the value of each 90° stripe in turn as <span class="m"><var>y</var></span> runs along the stripe, and the noise differs in every cell. Taking the constant <span class="m"><var>a</var><sub><var>i</var></sub></span> out of the median:</p>
+  <div class="eq" id="eq-7"><div class="f"><div>med<sub><var>i</var></sub>[<var>D</var>] = <var>a</var><sub><var>i</var></sub> − <var>β</var><sub><var>i</var></sub>,<span class="gap"></span><var>β</var><sub><var>i</var></sub> = med<sub><var>i</var></sub>[<var>b</var><sub><var>j</var></sub> + <var>ε</var><sub><var>B</var></sub> − <var>ε</var><sub><var>A</var></sub>]</div></div><div class="no">(7)</div></div>
+  <p class="col"><span class="m"><var>β</var><sub><var>i</var></sub></span> is the median of the 90° offsets, blurred by the noise, as they are met along stripe <span class="m"><var>i</var></span>. Every 0° stripe crosses the same 90° stripes over the same lengths, so <span class="m"><var>β</var><sub><var>i</var></sub></span> is nearly one and the same number <span class="m"><var>β</var></span> for every <span class="m"><var>i</var></span>. The first estimate of the 0° offsets is therefore</p>
+  <div class="eq" id="eq-8"><div class="f"><div><var>â</var><sub><var>i</var></sub> = med<sub><var>i</var></sub>[<var>D</var>] ≈ <var>a</var><sub><var>i</var></sub> − <var>β</var></div></div><div class="no">(8)</div></div>
+  <p class="col">Now subtract <span class="m"><var>â</var><sub><var>i</var></sub></span> from <span class="m"><var>D</var></span>. What remains is <span class="m"><var>β</var> − <var>b</var><sub><var>j</var></sub></span> plus noise. Inside 90° stripe <span class="m"><var>j</var></span> that is a constant plus noise, so its median gives the 90° offsets:</p>
+  <div class="eq" id="eq-9"><div class="f"><div><var>b̂</var><sub><var>j</var></sub> = −med<sub><var>j</var></sub>[<var>D</var> − <var>â</var><sub><var>i</var></sub>] ≈ <var>b</var><sub><var>j</var></sub> − <var>β</var></div></div><div class="no">(9)</div></div>
+  <p class="col">Both sets come out as the true offsets minus the same <span class="m"><var>β</var></span>. This <span class="m"><var>β</var></span> is the constant that (6) leaves open.</p>
+
+  <p class="col"><b>Why the medians are repeated.</b> <span class="m"><var>β</var><sub><var>i</var></sub></span> is not exactly the same for every stripe. The noise makes the median of the mixed values differ a little from stripe to stripe, and a stripe at the edge of the overlap has fewer cells. So after the first round the leftover</p>
+  <div class="eq" id="eq-10"><div class="f"><div><var>r</var>(<var>x</var>, <var>y</var>) = <var>D</var> − <var>â</var><sub><var>i</var></sub> + <var>b̂</var><sub><var>j</var></sub></div></div><div class="no">(10)</div></div>
+  <p class="col">still has a small median in each stripe. The same two medians are taken again, now of <span class="m"><var>r</var></span>, and added to <span class="m"><var>â</var><sub><var>i</var></sub></span> and <span class="m"><var>b̂</var><sub><var>j</var></sub></span>. The large terms are already out of <span class="m"><var>r</var></span>, so these corrections are small and shrink from round to round. The end condition is that <span class="m"><var>r</var></span> has median 0 in every stripe of both scans. In the simulation the largest correction in each round is <b class="num" id="n-moves"></b>, and the rounds are stopped after the sixth. This procedure is known as median polish.</p>
+
+  <p class="col"><b>Why the median and not the mean.</b> With the mean in place of the median, the same steps give the least-squares solution. But if a fraction <span class="m"><var>p</var></span> of the cells of a stripe are off by <span class="m"><var>g</var></span>, the mean moves by <span class="m"><var>p</var> <var>g</var></span>, without limit as <span class="m"><var>g</var></span> grows. The median moves only as far as the point below which the fraction ½ + <span class="m"><var>p</var></span>/2 of the good cells lie. For Gaussian noise that is at most <span class="m">1.25 <var>p</var> <var>σ</var>√2</span>, whatever <span class="m"><var>g</var></span> is. With <span class="m"><var>p</var></span> = 2&nbsp;%, <span class="m"><var>g</var></span> = 4.5 and <span class="m"><var>σ</var></span> = 0.3, the mean moves by 0.09 and the median by at most 0.011.</p>
+  <p class="col"><b>How exact an offset is.</b> The median of <span class="m"><var>n</var></span> cells with Gaussian noise of standard deviation <span class="m"><var>σ</var>√2</span> has the standard error <span class="m">1.25 <var>σ</var>√2 / √<var>n</var></span>. The mean would have <span class="m"><var>σ</var>√2 / √<var>n</var></span>: the robustness costs 25&nbsp;%. In the simulation a stripe has about <span class="m"><var>n</var></span> = <b class="num" id="n-cells"></b> cells in the overlap, which gives <b class="num" id="n-se"></b>.</p>
+
+  <div class="try">
+    <h3>In nine numbers</h3>
+    <p class="col">The 0° stripes first. In <span class="m"><var>D</var></span>, stripe A holds 4, 1, 3 and the median is 3. Stripe B holds −1, −4, −2 and the median is −2. Stripe C holds 2, −1, 1 and the median is 1. By (7) each median is <span class="m"><var>a</var><sub><var>i</var></sub> − <var>β</var></span>, and here <span class="m"><var>β</var></span> = med(−1, +2, 0) = 0, so the medians are the offsets themselves: +3, −2, +1. With <span class="m"><var>β</var></span> = 1 each would come out 1 lower.</p>
+    <div class="grids">
+      <div class="gp"><div class="name"><span><span class="m"><var>D</var></span><small><span class="m">med<sub><var>i</var></sub>[<var>D</var>]</span> under each 0° stripe</small></span></div><div data-g="diffMed"></div></div>
+      <div class="op">→</div>
+      <div class="gp"><div class="name"><svg><use href="#g0"/></svg><span><span class="m"><var>A</var> − <var>â</var><sub><var>i</var></sub></span><small>0° scan, offsets removed</small></span></div><div data-g="fixed0"></div></div>
+    </div>
+    <p class="col">Then the 90° stripes. <span class="m"><var>B</var></span> minus the corrected 0° scan is <span class="m">−(<var>D</var> − <var>â</var><sub><var>i</var></sub>)</span>, so by (9) its median in each 90° stripe is <span class="m"><var>b̂</var><sub><var>j</var></sub></span>. Every stripe holds one number three times: −1, +2, 0. These are the offsets <span class="m"><var>b</var><sub><var>j</var></sub></span>.</p>
+    <div class="grids">
+      <div class="gp"><div class="name"><span><span class="m"><var>B</var> − (<var>A</var> − <var>â</var><sub><var>i</var></sub>)</span><small>its median beside each 90° stripe</small></span></div><div data-g="diff2"></div></div>
+      <div class="op">→</div>
+      <div class="gp"><div class="name"><svg><use href="#g90"/></svg><span><span class="m"><var>B</var> − <var>b̂</var><sub><var>j</var></sub></span><small>90° scan, offsets removed</small></span></div><div data-g="fixed90"></div></div>
+    </div>
+  </div>
+
+  <div class="try">
+    <h3>On a full simulated map</h3>
+    <figure class="chart">
+      <div class="legend" id="off-legend"></div>
+      <div id="off-chart"></div>
+      <figcaption id="off-cap"></figcaption>
+    </figure>
+  </div>
+</section>
+
+<section>
+  <h2 class="col">Step 4. The corrected scans and their average</h2>
+  <p class="col">Put (8) into (1) and (9) into (2):</p>
+  <div class="eq" id="eq-11"><div class="f"><div><var>A</var> − <var>â</var><sub><var>i</var></sub> = <var>m</var> + <var>β</var> + <var>ε</var><sub><var>A</var></sub></div><div><var>B</var> − <var>b̂</var><sub><var>j</var></sub> = <var>m</var> + <var>β</var> + <var>ε</var><sub><var>B</var></sub></div></div><div class="no">(11)</div></div>
+  <p class="col">Each corrected scan is the mask, plus the same constant <span class="m"><var>β</var></span>, plus its own noise. The stripes are gone from both, so the two can be averaged cell by cell:</p>
+  <div class="eq" id="eq-12"><div class="f"><div><var>P</var> = ½[(<var>A</var> − <var>â</var><sub><var>i</var></sub>) + (<var>B</var> − <var>b̂</var><sub><var>j</var></sub>)] = <var>m</var> + <var>β</var> + ½(<var>ε</var><sub><var>A</var></sub> + <var>ε</var><sub><var>B</var></sub>)</div></div><div class="no">(12)</div></div>
+  <p class="col">The noise of <span class="m"><var>P</var></span> has the standard deviation <span class="m"><var>σ</var>/√2</span>, because two independent readings are averaged. The errors of the offsets (<span class="num" id="n-se2"></span> each) add to this in quadrature and change it in the third decimal place.</p>
+  <p class="col"><b>The constant.</b> By (6) the pair cannot tell what <span class="m"><var>β</var></span> is. With raw maps it holds the average offset of the tool, with median-subtracted maps it holds the stripe medians of the mask. So the map is set to median 0:</p>
+  <div class="eq" id="eq-13"><div class="f"><div><var>P</var> − med[<var>P</var>] ≈ <var>m</var> − med[<var>m</var>] + ½(<var>ε</var><sub><var>A</var></sub> + <var>ε</var><sub><var>B</var></sub>)</div></div><div class="no">(13)</div></div>
+  <p class="col">This is the fluctuation map of the pair: the mask relative to its own median, with noise of <span class="m"><var>σ</var>/√2</span>.</p>
+
+  <div class="try">
+    <h3>In nine numbers</h3>
+    <div class="grids">
+      <div class="gp"><div class="name"><svg><use href="#g0"/></svg><span><span class="m"><var>A</var> − <var>â</var><sub><var>i</var></sub></span></span></div><div data-g="fixed0"></div></div>
+      <div class="op">+</div>
+      <div class="gp"><div class="name"><svg><use href="#g90"/></svg><span><span class="m"><var>B</var> − <var>b̂</var><sub><var>j</var></sub></span></span></div><div data-g="fixed90"></div></div>
+      <div class="op">→</div>
+      <div class="gp"><div class="name"><span><span class="m"><var>P</var></span><small>half the sum</small></span></div><div data-g="map"></div></div>
+    </div>
+    <p class="col">Both corrected scans equal the mask, as (11) says for <span class="m"><var>β</var></span> = 0 and no noise. The median of this mask is 0, so setting <span class="m"><var>P</var></span> to median 0 changes nothing here.</p>
+  </div>
+
+  <div class="try">
+    <h3>On a full simulated map</h3>
+    <figure>
+      <div class="maps">
+        <div class="panel"><div class="name"><svg><use href="#g0"/></svg><span><span class="m"><var>A</var> − <var>â</var><sub><var>i</var></sub></span><small>0° scan, offsets removed</small></span></div><canvas class="map" id="m-fa"></canvas></div>
+        <div class="op">+</div>
+        <div class="panel"><div class="name"><svg><use href="#g90"/></svg><span><span class="m"><var>B</var> − <var>b̂</var><sub><var>j</var></sub></span><small>90° scan, offsets removed</small></span></div><canvas class="map" id="m-fb"></canvas></div>
+        <div class="op">→</div>
+        <div class="panel"><div class="name"><span><span class="m"><var>P</var></span>, the map of the pair<small>half the sum, median 0</small></span></div><canvas class="map" id="m-pair"></canvas></div>
+        <div class="rule"></div>
+        <div class="panel"><div class="name"><span>The mask <span class="m"><var>m</var></span><small>for comparison</small></span></div><canvas class="map" id="m-true2"></canvas></div>
+      </div>
+      <p class="reads-title">Distance from the mask: RMS of the difference, after both are set to median 0</p>
+      <div class="reads">
+        <div class="read"><b class="num" id="r-raw"></b><span>the 0° scan as measured</span></div>
+        <div class="read"><b class="num" id="r-med"></b><span>the 0° scan after median subtraction</span></div>
+        <div class="read"><b class="num" id="r-pair"></b><span>the map of the pair</span></div>
+        <div class="read"><b class="num" id="r-pred"></b><span>predicted for the pair by (12): <span class="m"><var>σ</var>/√2</span></span></div>
+      </div>
+      <figcaption>Hatched cells are covered by only one of the two scans, or were left empty as bad cells (next section).</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section>
+  <h2 class="col">Check: what is left of the difference</h2>
+  <p class="col">Subtract the two corrected scans of (11) from each other. This is the leftover <span class="m"><var>r</var></span> of (10):</p>
+  <div class="eq" id="eq-14"><div class="f"><div><var>r</var> = (<var>A</var> − <var>â</var><sub><var>i</var></sub>) − (<var>B</var> − <var>b̂</var><sub><var>j</var></sub>) = <var>ε</var><sub><var>A</var></sub> − <var>ε</var><sub><var>B</var></sub></div></div><div class="no">(14)</div></div>
+  <p class="col">If the model holds, the leftover is noise and nothing else, with the standard deviation <span class="m"><var>σ</var>√2</span>. It has three uses.</p>
+  <p class="col"><b>It shows when the model fails.</b> If the shape of the mask shows in <span class="m"><var>r</var></span>, then <span class="m"><var>m</var></span> did not cancel: the maps are not lined up, or the two orientations do not measure the same thing. If bands show, an offset was not removed.</p>
+  <p class="col"><b>It gives the precision of the map from the pair itself.</b> By (12) the error of <span class="m"><var>P</var></span> is ½(<span class="m"><var>ε</var><sub><var>A</var></sub> + <var>ε</var><sub><var>B</var></sub></span>). By (14), <span class="m"><var>r</var></span> is <span class="m"><var>ε</var><sub><var>A</var></sub> − <var>ε</var><sub><var>B</var></sub></span>. Both are made of the same two noises of equal size, so</p>
+  <div class="eq" id="eq-15"><div class="f"><div>SD[<var>P</var>] = ½ SD[<var>r</var>]</div></div><div class="no">(15)</div></div>
+  <p class="col">No reference is needed for this. Here SD[<span class="m"><var>r</var></span>] = <b class="num" id="r-left"></b>, so the map of the pair should be <b class="num" id="n-half"></b> away from the mask. Measured against the mask it is <b class="num" id="n-pair"></b>. (SD[<span class="m"><var>r</var></span>] is taken as 1.4826 × the median of |<span class="m"><var>r</var></span>|, so that bad cells do not inflate it.)</p>
+  <p class="col"><b>It finds bad readings.</b> A reading that is off by <span class="m"><var>g</var></span> makes <span class="m"><var>r</var> = ±<var>g</var></span> plus noise in its cell. Cells with |<span class="m"><var>r</var></span>| above 4 SD[<span class="m"><var>r</var></span>] are taken as bad; Gaussian noise alone does that in 0.006&nbsp;% of the cells. In such a cell <span class="m"><var>P</var></span> is wrong by <span class="m"><var>g</var></span>/2, and <span class="m"><var>r</var></span> says only that the two scans disagree, not which of them is wrong. So the cell is left empty in the map of the pair. Here that is <b class="num" id="r-bad"></b> of the cells.</p>
+
+  <div class="try">
+    <h3>On a full simulated map</h3>
+    <div class="side">
+      <div class="panel"><div class="name"><span><span class="m"><var>r</var> = (<var>A</var> − <var>â</var><sub><var>i</var></sub>) − (<var>B</var> − <var>b̂</var><sub><var>j</var></sub>)</span></span></div><canvas class="map" id="m-left"></canvas></div>
+      <div>
+        <p>No mask and no bands: the model holds here. The single strongly coloured cells are the bad readings.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2 class="col">Step 1. Lining up: why the right position leaves the least</h2>
+  <p class="col">Suppose the 90° map is laid down wrong by <span class="m"><var>δ</var> = (<var>δ</var><sub><var>x</var></sub>, <var>δ</var><sub><var>y</var></sub>)</span>. Then its reading at <span class="m">(<var>x</var>, <var>y</var>)</span> belongs to the place <span class="m">(<var>x</var> + <var>δ</var><sub><var>x</var></sub>, <var>y</var> + <var>δ</var><sub><var>y</var></sub>)</span> of the mask, and (5) becomes</p>
+  <div class="eq" id="eq-16"><div class="f"><div><var>D</var><sub><var>δ</var></sub> = [<var>m</var>(<var>x</var>, <var>y</var>) − <var>m</var>(<var>x</var> + <var>δ</var><sub><var>x</var></sub>, <var>y</var> + <var>δ</var><sub><var>y</var></sub>)] + <var>a</var><sub><var>i</var></sub> − <var>b</var><sub><var>j</var></sub> + <var>ε</var><sub><var>A</var></sub> − <var>ε</var><sub><var>B</var></sub></div></div><div class="no">(16)</div></div>
+  <p class="col">The mask no longer cancels. The bracket is the change of the mask over the distance <span class="m"><var>δ</var></span>. Step 3 removes from it whatever is constant along the 0° stripes and along the 90° stripes. Call the rest <span class="m"><var>w</var><sub><var>δ</var></sub>(<var>x</var>, <var>y</var>)</span>. It stays in the leftover. The mask and the noise are independent, so their variances add:</p>
+  <div class="eq" id="eq-17"><div class="f"><div>Var[<var>r</var><sub><var>δ</var></sub>] = 2<var>σ</var><sup>2</sup> + Var[<var>w</var><sub><var>δ</var></sub>] ≥ 2<var>σ</var><sup>2</sup></div></div><div class="no">(17)</div></div>
+  <p class="col">At <span class="m"><var>δ</var></span> = 0 the bracket is zero, <span class="m"><var>w</var><sub><var>δ</var></sub></span> = 0, and the leftover has its smallest possible variance, <span class="m">2<var>σ</var><sup>2</sup></span>. At any other <span class="m"><var>δ</var></span> the variance is larger, unless the mask is so smooth that its change over the distance <span class="m"><var>δ</var></span> is the same along every stripe. So the right position is the one at which the leftover is smallest. The search: put the 90° map at each trial position, do steps 2 and 3, measure the leftover, and keep the position with the smallest.</p>
+  <p class="col">For a small <span class="m"><var>δ</var></span> the bracket is about <span class="m"><var>δ</var><sub><var>x</var></sub></span> times the slope of the mask in <span class="m"><var>x</var></span> plus <span class="m"><var>δ</var><sub><var>y</var></sub></span> times its slope in <span class="m"><var>y</var></span>, so the extra variance grows as <span class="m"><var>δ</var><sup>2</sup></span>. Two things follow. The minimum is a parabola, so its position can be found to a fraction of a cell from the lowest values around it. And a mask with little local variation gives a shallow minimum that noise can move; but on such a mask the bracket is small, so a small misplacement also does little harm.</p>
+
+  <div class="try">
+    <h3>On a full simulated map</h3>
+    <div class="side narrow">
+      <div class="panel small"><div class="name"><span>SD[<span class="m"><var>r</var><sub><var>δ</var></sub></span>] at each trial <span class="m"><var>δ</var></span><small>the ring marks the smallest</small></span></div><div class="frame"><canvas class="map" id="m-surf"></canvas><div class="ring" id="m-ring"></div></div></div>
+      <div>
+        <p id="lu-cap"></p>
+        <p>The simulation moves the maps by whole cells only. For speed the search removes the stripes with means instead of medians; it only has to rank the positions.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2 class="col">Raw, median-subtracted or median-divided input</h2>
+  <p class="col"><b>Median-subtracted maps give the identical result.</b> Median subtraction turns <span class="m"><var>A</var></span> into <span class="m"><var>A</var>′ = <var>A</var> − <var>c</var><sub><var>i</var></sub></span> with <span class="m"><var>c</var><sub><var>i</var></sub> = med<sub><var>i</var></sub>[<var>A</var>]</span>, and <span class="m"><var>B</var></span> into <span class="m"><var>B</var>′ = <var>B</var> − <var>e</var><sub><var>j</var></sub></span> with <span class="m"><var>e</var><sub><var>j</var></sub> = med<sub><var>j</var></sub>[<var>B</var>]</span>. Their difference is <span class="m"><var>D</var>′ = <var>D</var> − <var>c</var><sub><var>i</var></sub> + <var>e</var><sub><var>j</var></sub></span>. Let <span class="m"><var>â</var><sub><var>i</var></sub></span>, <span class="m"><var>b̂</var><sub><var>j</var></sub></span> be the offsets found from the raw maps, with the leftover <span class="m"><var>r</var></span>. Then <span class="m"><var>â</var>′<sub><var>i</var></sub> = <var>â</var><sub><var>i</var></sub> − <var>c</var><sub><var>i</var></sub></span> and <span class="m"><var>b̂</var>′<sub><var>j</var></sub> = <var>b̂</var><sub><var>j</var></sub> − <var>e</var><sub><var>j</var></sub></span> leave the same leftover for the median-subtracted maps:</p>
+  <div class="eq" id="eq-18"><div class="f"><div><var>D</var>′ − <var>â</var>′<sub><var>i</var></sub> + <var>b̂</var>′<sub><var>j</var></sub> = (<var>D</var> − <var>c</var><sub><var>i</var></sub> + <var>e</var><sub><var>j</var></sub>) − (<var>â</var><sub><var>i</var></sub> − <var>c</var><sub><var>i</var></sub>) + (<var>b̂</var><sub><var>j</var></sub> − <var>e</var><sub><var>j</var></sub>) = <var>r</var></div></div><div class="no">(18)</div></div>
+  <p class="col">So they meet the same end condition and are the offsets found there. The corrected scan is the same as well: <span class="m"><var>A</var>′ − <var>â</var>′<sub><var>i</var></sub> = <var>A</var> − <var>c</var><sub><var>i</var></sub> − <var>â</var><sub><var>i</var></sub> + <var>c</var><sub><var>i</var></sub> = <var>A</var> − <var>â</var><sub><var>i</var></sub></span>. Hence the same map of the pair. Median subtraction before this procedure neither helps nor harms. In the simulation the two maps of the pair differ by <b class="num" id="n-same"></b>, because the rounds are stopped at slightly different points.</p>
+  <p class="col"><b>Median-divided maps.</b> If the error of the tool is a gain per stripe, <span class="m"><var>A</var> = <var>g</var><sub><var>i</var></sub> <var>m</var></span>, then <span class="m">log <var>A</var> = log <var>m</var> + log <var>g</var><sub><var>i</var></sub></span>. That is (1) for the logarithms. Run the procedure on <span class="m">log <var>A</var></span> and <span class="m">log <var>B</var></span>, and take the exponential at the end. For fluctuations of a few percent of the CD, <span class="m">log(1 + <var>u</var>) ≈ <var>u</var></span>, and the two forms agree to first order.</p>
+</section>
+
+<section>
+  <h2 class="col">Three pairs: the true map and its repeatability</h2>
+  <p class="col">Each pair is solved alone by steps 1 to 4. Write <span class="m"><var>P</var><sup>(<var>k</var>)</sup></span> for the median-0 map of pair <span class="m"><var>k</var></span>. By (13)</p>
+  <div class="eq" id="eq-19"><div class="f"><div><var>P</var><sup>(<var>k</var>)</sup> = <var>m</var><sub>0</sub> + <var>e</var><sub><var>k</var></sub>,<span class="gap"></span><var>k</var> = 1, 2, 3</div><div><var>m</var><sub>0</sub> = <var>m</var> − med[<var>m</var>],<span class="gap"></span><var>e</var><sub><var>k</var></sub> = ½(<var>ε</var><sub><var>A</var></sub><sup>(<var>k</var>)</sup> + <var>ε</var><sub><var>B</var></sub><sup>(<var>k</var>)</sup>)</div></div><div class="no">(19)</div></div>
+  <p class="col">Each error <span class="m"><var>e</var><sub><var>k</var></sub></span> has the standard deviation <span class="m"><var>s</var> = <var>σ</var>/√2</span>. The three are independent, because no scan is used in two pairs. If one scan served in two pairs, both maps would carry half of its noise, and the spread between them would come out too small.</p>
+  <p class="col"><b>The true fluctuation map</b> is the average of the three:</p>
+  <div class="eq" id="eq-20"><div class="f"><div><var>P̄</var> = ⅓(<var>P</var><sup>(1)</sup> + <var>P</var><sup>(2)</sup> + <var>P</var><sup>(3)</sup>) = <var>m</var><sub>0</sub> + <var>ē</var>,<span class="gap"></span>SD[<var>ē</var>] = <var>s</var>/√3 = <var>σ</var>/√6</div></div><div class="no">(20)</div></div>
+  <figure>
+    <div class="maps">
+      <div class="panel"><div class="name"><span><span class="m"><var>P</var><sup>(1)</sup></span><small>0° scan 1 with 90° scan 1</small></span></div><canvas class="map" id="p-1"></canvas></div>
+      <div class="panel"><div class="name"><span><span class="m"><var>P</var><sup>(2)</sup></span><small>0° scan 2 with 90° scan 2</small></span></div><canvas class="map" id="p-2"></canvas></div>
+      <div class="panel"><div class="name"><span><span class="m"><var>P</var><sup>(3)</sup></span><small>0° scan 3 with 90° scan 3</small></span></div><canvas class="map" id="p-3"></canvas></div>
+      <div class="op">→</div>
+      <div class="panel"><div class="name"><span><span class="m"><var>P̄</var></span>, the true fluctuation map<small>average of the three</small></span></div><canvas class="map" id="p-mean"></canvas></div>
+      <div class="rule"></div>
+      <div class="panel"><div class="name"><span>The mask <span class="m"><var>m</var></span><small>for comparison</small></span></div><canvas class="map" id="p-true"></canvas></div>
+    </div>
+    <figcaption id="p-cap"></figcaption>
+  </figure>
+  <p class="col"><b>The repeatability</b> is the spread of the three maps. In each cell</p>
+  <div class="eq" id="eq-21"><div class="f"><div><var>s</var>(<var>x</var>, <var>y</var>)<sup>2</sup> = ½ Σ<sub><var>k</var></sub> (<var>P</var><sup>(<var>k</var>)</sup> − <var>P̄</var>)<sup>2</sup></div></div><div class="no">(21)</div></div>
+  <p class="col">The factor is ½ because three values leave 3 − 1 = 2 degrees of freedom. From three values the spread in a single cell is very uncertain, so it is pooled over the cells. For Gaussian errors, <span class="m"><var>s</var>(<var>x</var>, <var>y</var>)<sup>2</sup> / <var>s</var><sup>2</sup></span> follows a chi-square distribution with 2 degrees of freedom divided by 2, and the median of that is ln 2. So</p>
+  <div class="eq" id="eq-22"><div class="f"><div><var>s</var> ≈ med[<var>s</var>(<var>x</var>, <var>y</var>)] / √(ln 2) = med[<var>s</var>(<var>x</var>, <var>y</var>)] / 0.833</div></div><div class="no">(22)</div></div>
+  <p class="col">where the median runs over the cells. A median is used so that a few odd cells do not set the figure.</p>
+  <figure>
+    <div class="maps">
+      <div class="panel"><div class="name"><span><span class="m"><var>P</var><sup>(1)</sup> − <var>P̄</var></span></span></div><canvas class="map" id="q-1"></canvas></div>
+      <div class="panel"><div class="name"><span><span class="m"><var>P</var><sup>(2)</sup> − <var>P̄</var></span></span></div><canvas class="map" id="q-2"></canvas></div>
+      <div class="panel"><div class="name"><span><span class="m"><var>P</var><sup>(3)</sup> − <var>P̄</var></span></span></div><canvas class="map" id="q-3"></canvas></div>
+    </div>
+    <div class="scale" id="scale-dev"></div>
+    <div class="reads" style="margin-top:26px">
+      <div class="read"><b class="num" id="r-rep"></b><span>repeatability of the map of one pair: <span class="m"><var>s</var></span> from (22)</span></div>
+      <div class="read"><b class="num" id="r-rep3"></b><span>repeatability of the true map: <span class="m"><var>s</var>/√3</span> by (20)</span></div>
+      <div class="read"><b class="num" id="r-act"></b><span>actual distance of the true map from the mask. Only a simulation can know this</span></div>
+      <div class="read"><b class="num" id="r-pred3"></b><span>predicted from the noise put in: <span class="m"><var>σ</var>/√6</span></span></div>
+    </div>
+  </figure>
+  <p class="col"><b>Two estimates of the same precision.</b> (15) gives the precision of the map of a pair from inside the pair: here <b class="num" id="n-in"></b>. (22) gives it from the differences between the pairs: here <b class="num" id="n-between"></b>. If the second is clearly larger, something changes from pair to pair that is not the noise of the readings: for example the line-up, or an error of the tool along the stripe that differs between scans.</p>
+  <ul class="plain">
+    <li>Before the three maps are compared they are lined up with each other by the same search as in step 1, without the stripe removal: the position at which Var[<span class="m"><var>P</var><sup>(1)</sup> − <var>P</var><sup>(<var>k</var>)</sup></span>] is smallest.</li>
+    <li>In a cell where one map is further than 4<span class="m"><var>s</var></span> from the middle one of the three, that map is left out of the average. A cell left empty in one pair is filled by the other two.</li>
+    <li>Which 0° scan is paired with which 90° scan is your choice. The natural choice is the two measured closest in time.</li>
+  </ul>
+</section>
+
+<section>
+  <h2 class="col">Residual maps</h2>
+  <p class="col">The residual of a scan is the raw scan minus the true fluctuation map. With (1) and (20):</p>
+  <div class="eq" id="eq-23"><div class="f"><div><var>R</var><sub><var>A</var></sub> = <var>A</var> − <var>P̄</var> = <var>a</var><sub><var>i</var></sub> + med[<var>m</var>] + <var>ε</var><sub><var>A</var></sub> − <var>ē</var></div></div><div class="no">(23)</div></div>
+  <p class="col">The shape of the mask cancels. Left are the offset <span class="m"><var>a</var><sub><var>i</var></sub></span> of each stripe, the constant med[<span class="m"><var>m</var></span>], and noise of about <span class="m"><var>σ</var></span>.</p>
+  <figure>
+    <div class="maps">
+      <div class="panel"><div class="name"><svg><use href="#g0"/></svg><span><span class="m"><var>R</var><sub><var>A</var></sub> = <var>A</var> − <var>P̄</var></span><small>residual of 0° scan 1</small></span></div><canvas class="map" id="s-0"></canvas></div>
+      <div class="panel"><div class="name"><svg><use href="#g90"/></svg><span><span class="m"><var>R</var><sub><var>B</var></sub> = <var>B</var> − <var>P̄</var></span><small>residual of 90° scan 1</small></span></div><canvas class="map" id="s-90"></canvas></div>
+    </div>
+  </figure>
+  <p class="col"><b>The offsets of all six scans on one footing.</b> med[<span class="m"><var>m</var></span>] is one number, the same for every scan, because all six scans are compared with the same <span class="m"><var>P̄</var></span>. So the median of the residual in each stripe gives the offset of that stripe up to one constant that is common to all six scans. Differences between scans are real. The offsets <span class="m"><var>â</var><sub><var>i</var></sub></span>, <span class="m"><var>b̂</var><sub><var>j</var></sub></span> of step 3 are not like that: they carry a different <span class="m"><var>β</var></span> for each pair and cannot be compared across pairs. In the simulation the stripe medians of the six residuals differ from the offsets put in by <b class="num" id="n-res"></b>, after one common constant is removed.</p>
+  <p class="col"><b>Use the raw scan.</b> For a median-subtracted scan, (4) gives the residual <span class="m">−<var>M</var><sub><var>i</var></sub></span> + med[<span class="m"><var>m</var></span>] plus noise: the stripe medians of the mask, not what the tool added.</p>
+  <p class="col"><b>Inside a stripe</b> the residual is noise if the model holds. A trend along the stripe that differs from stripe to stripe is an error of the tool that (1) does not contain, and the residual shows it directly.</p>
+  <p class="col"><b>Fitting to equipment parameters.</b> Let <span class="m"><var>ρ</var><sub><var>i</var></sub><sup>(<var>s</var>)</sup></span> be the median of the residual in stripe <span class="m"><var>i</var></span> of scan <span class="m"><var>s</var></span>, and <span class="m"><var>q</var><sub>1</sub></span>, <span class="m"><var>q</var><sub>2</sub></span>, … the parameters logged for that stripe, for example time, scan direction, focus, dose, stage position:</p>
+  <div class="eq" id="eq-24"><div class="f"><div><var>ρ</var><sub><var>i</var></sub><sup>(<var>s</var>)</sup> = <var>c</var><sub>0</sub> + <var>c</var><sub>1</sub> <var>q</var><sub>1</sub>(<var>i</var>, <var>s</var>) + <var>c</var><sub>2</sub> <var>q</var><sub>2</sub>(<var>i</var>, <var>s</var>) + … + <var>u</var><sub><var>i</var></sub><sup>(<var>s</var>)</sup></div></div><div class="no">(24)</div></div>
+  <p class="col">Least squares over all stripes of all six scans gives the coefficients. <span class="m"><var>c</var><sub>0</sub></span> takes up med[<span class="m"><var>m</var></span>], and <span class="m"><var>u</var></span> is the part the parameters do not explain. For a later scan without a 90° partner, subtract the predicted <span class="m"><var>ρ</var><sub><var>i</var></sub></span> from each stripe. What remains is <span class="m"><var>m</var></span> − med[<span class="m"><var>m</var></span>], the noise, and <span class="m"><var>u</var><sub><var>i</var></sub></span>, which stays as stripes. Test a fit by fitting on two pairs and predicting the third. Which parameters the header holds is not known yet.</p>
+</section>
+
+<section>
+  <h2 class="col">What a pair cannot see</h2>
+  <p class="col"><b>The height of the whole map</b>, by (6). Only the fluctuation is found.</p>
+  <p class="col"><b>An error with the same shape along every stripe.</b> Let the tool add one and the same curve <span class="m"><var>f</var></span> along every stripe, as a function of the position along the stripe. Along a 0° stripe that position is <span class="m"><var>y</var></span>, along a 90° stripe it is <span class="m"><var>x</var></span>:</p>
+  <div class="eq" id="eq-25"><div class="f"><div><var>A</var> = <var>m</var> + <var>a</var><sub><var>i</var></sub> + <var>f</var>(<var>y</var>) + <var>ε</var><sub><var>A</var></sub></div><div><var>B</var> = <var>m</var> + <var>b</var><sub><var>j</var></sub> + <var>f</var>(<var>x</var>) + <var>ε</var><sub><var>B</var></sub></div></div><div class="no">(25)</div></div>
+  <div class="eq" id="eq-26"><div class="f"><div><var>D</var> = [<var>a</var><sub><var>i</var></sub> − <var>f</var>(<var>x</var>)] − [<var>b</var><sub><var>j</var></sub> − <var>f</var>(<var>y</var>)] + <var>ε</var><sub><var>A</var></sub> − <var>ε</var><sub><var>B</var></sub></div></div><div class="no">(26)</div></div>
+  <p class="col">If <span class="m"><var>f</var></span> changes little across the width of one stripe, <span class="m"><var>f</var>(<var>x</var>)</span> is nearly constant inside a 0° stripe, and <span class="m"><var>f</var>(<var>y</var>)</span> inside a 90° stripe. Step 3 then takes them for parts of the offsets: <span class="m"><var>â</var><sub><var>i</var></sub> ≈ <var>a</var><sub><var>i</var></sub> − <var>f</var>(<var>x</var>) − <var>β</var></span> and <span class="m"><var>b̂</var><sub><var>j</var></sub> ≈ <var>b</var><sub><var>j</var></sub> − <var>f</var>(<var>y</var>) − <var>β</var></span>. The corrected scans become</p>
+  <div class="eq" id="eq-27"><div class="f"><div><var>A</var> − <var>â</var><sub><var>i</var></sub> ≈ <var>m</var> + <var>f</var>(<var>x</var>) + <var>f</var>(<var>y</var>) + <var>β</var> ≈ <var>B</var> − <var>b̂</var><sub><var>j</var></sub></div></div><div class="no">(27)</div></div>
+  <p class="col">They agree with each other, so the leftover shows nothing, and the map is wrong by <span class="m"><var>f</var>(<var>x</var>) + <var>f</var>(<var>y</var>)</span>. In a test where both ends of every stripe read 0.8 higher than the middle, the distance of the map of the pair from the mask grew from 0.21 to 0.38, while SD[<span class="m"><var>r</var></span>] went from 0.43 to 0.44.</p>
+  <p class="col">Other scans can show <span class="m"><var>f</var></span>, because in their difference with the 0° scan <span class="m"><var>m</var></span> cancels and <span class="m"><var>f</var></span> does not. A scan at 180° reads <span class="m"><var>f</var></span> reversed along the stripe, which shows the part of <span class="m"><var>f</var></span> that is not symmetric about the middle of the stripe. A scan moved along the stripes by a distance <span class="m"><var>d</var></span> reads <span class="m"><var>f</var></span> displaced, which shows <span class="m"><var>f</var>(<var>y</var>) − <var>f</var>(<var>y</var> − <var>d</var>)</span>: how much <span class="m"><var>f</var></span> changes over the distance <span class="m"><var>d</var></span>.</p>
+  <p class="col"><b>A real difference between 0° and 90°.</b> If the measurement responds differently to the two directions of a hole, the two scans see two masks, <span class="m"><var>m</var><sub><var>A</var></sub></span> and <span class="m"><var>m</var><sub><var>B</var></sub></span>. Then <span class="m"><var>D</var></span> contains <span class="m"><var>m</var><sub><var>A</var></sub> − <var>m</var><sub><var>B</var></sub></span>. Its part that is not constant along stripes stays in <span class="m"><var>r</var></span>, as a pattern of the mask that remains when the maps are lined up. <span class="m"><var>P</var></span> is then the average of the two views.</p>
+</section>
+
+<section>
+  <h2 class="col">What is needed to run this on the real maps</h2>
+  <ul class="plain">
+    <li>For each of the six scans and each CD method: the map as measured, and for every bin the number of the stripe it came from.</li>
+    <li>How the 90° maps were turned and placed on the 0° maps: the direction of the turn, and the position taken from the header.</li>
+    <li>Whether the hole array fills the scanned area. Every 0° stripe has to cross some 90° stripe, or its offset cannot be found.</li>
+  </ul>
+</section>
+
+</main>
+<div id="tip" role="status"></div>
+
+<script id="core">
+/* One 0° scan and one 90° scan into one map: the simulated scans and the steps of the method. */
+const Pairs = (() => {
+  "use strict";
+
+  function rng(seed) {
+    let a = seed | 0;
+    return function () {
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function gauss(r) {
+    let u = 0;
+    while (u === 0) u = r();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * r());
+  }
+  /* Median of the finite values in a list. */
+  function median(values) {
+    const all = new Float64Array(values.length);
+    let n = 0;
+    for (let i = 0; i < values.length; i++) if (Number.isFinite(values[i])) all[n++] = values[i];
+    if (!n) return NaN;
+    const a = all.subarray(0, n).sort();
+    return n % 2 ? a[(n - 1) / 2] : 0.5 * (a[n / 2 - 1] + a[n / 2]);
+  }
+  function mean(values) {
+    let s = 0, n = 0;
+    for (let i = 0; i < values.length; i++) if (Number.isFinite(values[i])) { s += values[i]; n++; }
+    return n ? s / n : NaN;
+  }
+  /* Typical size of the values around their median: 1.4826 x the median distance from it. */
+  function typical(values) {
+    const m = median(values), d = new Float64Array(values.length);
+    for (let i = 0; i < values.length; i++) d[i] = Math.abs(values[i] - m);
+    return 1.4826 * median(d);
+  }
+  /* RMS of (a - b) after taking away the median of that difference: maps are compared in shape, not in height. */
+  function apart(a, b) {
+    const d = new Float64Array(a.length);
+    for (let i = 0; i < a.length; i++) d[i] = a[i] - b[i];
+    const m = median(d);
+    let s = 0, n = 0;
+    for (let i = 0; i < d.length; i++) if (Number.isFinite(d[i])) { s += (d[i] - m) * (d[i] - m); n++; }
+    return n ? Math.sqrt(s / n) : NaN;
+  }
+  function centred(values) {
+    const m = median(values), out = new Float64Array(values.length);
+    for (let i = 0; i < values.length; i++) out[i] = values[i] - m;
+    return out;
+  }
+
+  /* The "mask": a smooth field with a tilt, a bowl, local features and fine grain.
+     Size is (N + 2 pad) squared so that shifted scans still see mask. The central N x N has mean 0 and spread 1. */
+  function makeTruth(N, pad, seed) {
+    const r = rng(seed), M = N + 2 * pad, t = new Float64Array(M * M);
+    const ang = r() * 2 * Math.PI, tilt = 0.9 + 0.5 * r();
+    const bowl = (r() < 0.5 ? -1 : 1) * (0.7 + 0.5 * r());
+    const blobs = [];
+    for (let i = 0; i < 9; i++) {
+      blobs.push({ x: r() * M, y: r() * M, s: 4 + r() * 11, a: (r() < 0.5 ? -1 : 1) * (0.7 + 0.8 * r()) });
+    }
+    const grain = new Float64Array(M * M);
+    for (let i = 0; i < M * M; i++) grain[i] = gauss(r);
+    for (let y = 0; y < M; y++) {
+      for (let x = 0; x < M; x++) {
+        const u = (x - M / 2) / (N / 2), v = (y - M / 2) / (N / 2);
+        let z = tilt * (Math.cos(ang) * u + Math.sin(ang) * v) + bowl * (u * u + v * v - 0.6);
+        for (const b of blobs) {
+          const dx = x - b.x, dy = y - b.y;
+          z += b.a * Math.exp(-(dx * dx + dy * dy) / (2 * b.s * b.s));
+        }
+        let g = 0, n = 0;
+        for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+          const xx = x + i, yy = y + j;
+          if (xx >= 0 && yy >= 0 && xx < M && yy < M) { g += grain[yy * M + xx]; n++; }
+        }
+        t[y * M + x] = z + 0.45 * g / n;
+      }
+    }
+    const centre = [];
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) centre.push(t[(y + pad) * M + x + pad]);
+    const m = mean(centre);
+    let s = 0;
+    for (const v of centre) s += (v - m) * (v - m);
+    s = Math.sqrt(s / centre.length);
+    for (let i = 0; i < M * M; i++) t[i] = (t[i] - m) / s;
+    return { N, pad, M, data: t };
+  }
+  /* The mask as a scan placed at `shift` would see it without any error. */
+  function truthAt(truth, shift) {
+    const { N, pad, M, data } = truth, out = new Float64Array(N * N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) out[y * N + x] = data[(y + shift[1] + pad) * M + x + shift[0] + pad];
+    return out;
+  }
+
+  /* One scan. orient 0: stripes run top to bottom, stripe number grows with x. orient 90 (already turned back):
+     stripes run left to right, stripe number grows with y. Cell (u, v) of the scan looks at mask cell
+     (u + shift[0], v + shift[1]). Every stripe gets its own offset. `curve` adds one and the same curve along every stripe. */
+  function makeScan(truth, o) {
+    const { N, pad, M, data } = truth, W = o.W, r = rng(o.seed), nS = Math.ceil(N / W);
+    const offset = new Float64Array(nS);
+    for (let s = 0; s < nS; s++) offset[s] = o.offsets * gauss(r);
+    const values = new Float64Array(N * N);
+    for (let v = 0; v < N; v++) {
+      for (let u = 0; u < N; u++) {
+        const s = o.orient === 0 ? Math.floor(u / W) : Math.floor(v / W);
+        let z = data[(v + o.shift[1] + pad) * M + u + o.shift[0] + pad] + offset[s] + o.noise * gauss(r);
+        if (o.curve) { const a = (o.orient === 0 ? v : u) / (N - 1) - 0.5; z += o.curve * (4 * a * a - 1 / 3); }
+        if (o.bad > 0 && r() < o.bad) z += (r() < 0.5 ? -1 : 1) * (3 + 3 * r());
+        values[v * N + u] = z;
+      }
+    }
+    return { orient: o.orient, N, W, nStripes: nS, values, offset, shift: o.shift.slice() };
+  }
+  const stripeOf = (scan, u, v) => (scan.orient === 0 ? Math.floor(u / scan.W) : Math.floor(v / scan.W));
+
+  /* What the workstation maps do today: take each stripe's own median away. Returns a scan of the same layout. */
+  function medianSubtracted(scan) {
+    const { N, nStripes, values } = scan, out = new Float64Array(N * N), med = new Float64Array(nStripes);
+    for (let s = 0; s < nStripes; s++) {
+      const list = [];
+      for (let v = 0; v < N; v++) for (let u = 0; u < N; u++) if (stripeOf(scan, u, v) === s) list.push(values[v * N + u]);
+      med[s] = median(list);
+    }
+    for (let v = 0; v < N; v++) for (let u = 0; u < N; u++) out[v * N + u] = values[v * N + u] - med[stripeOf(scan, u, v)];
+    return Object.assign({}, scan, { values: out, medians: med });
+  }
+
+  /* A scan laid on a grid whose cell (x, y) is the scan's own cell (x + d[0], y + d[1]).
+     Gives the value and the stripe number of every grid cell; cells the scan does not reach are empty. */
+  function onGrid(scan, d) {
+    const { N } = scan, values = new Float64Array(N * N).fill(NaN), stripe = new Int16Array(N * N).fill(-1);
+    for (let y = 0; y < N; y++) {
+      const v = y + d[1];
+      if (v < 0 || v >= N) continue;
+      for (let x = 0; x < N; x++) {
+        const u = x + d[0];
+        if (u < 0 || u >= N) continue;
+        values[y * N + x] = scan.values[v * N + u];
+        stripe[y * N + x] = stripeOf(scan, u, v);
+      }
+    }
+    return { values, stripe, n: scan.nStripes };
+  }
+
+  /* Median of a map inside every stripe of a scan that was laid on the same grid with onGrid. */
+  function stripeMedians(values, g) {
+    const lists = Array.from({ length: g.n }, () => []);
+    for (let i = 0; i < values.length; i++) if (g.stripe[i] >= 0 && Number.isFinite(values[i])) lists[g.stripe[i]].push(values[i]);
+    return lists.map(median);
+  }
+
+  /* The heart of the method. a and b are two scans on one grid. Their difference holds no mask, only
+     (offset of a's stripe) - (offset of b's stripe). Take the median of the difference inside every stripe of a,
+     remove it, do the same for every stripe of b, and repeat until nothing moves. */
+  function stripeOffsets(a, b, rounds = 6) {
+    const size = a.values.length, left = new Float64Array(size);
+    for (let i = 0; i < size; i++) left[i] = a.values[i] - b.values[i];
+    const cells = g => {
+      const lists = Array.from({ length: g.n }, () => []);
+      for (let i = 0; i < size; i++) if (g.stripe[i] >= 0 && Number.isFinite(left[i])) lists[g.stripe[i]].push(i);
+      return lists.map(l => Int32Array.from(l));
+    };
+    const cellsA = cells(a), cellsB = cells(b), offA = new Float64Array(a.n), offB = new Float64Array(b.n);
+    const buf = new Float64Array(size);
+    const sweep = (lists, off, sign) => {
+      let moved = 0;
+      for (let s = 0; s < lists.length; s++) {
+        const list = lists[s];
+        if (!list.length) continue;
+        for (let k = 0; k < list.length; k++) buf[k] = left[list[k]];
+        const m = median(buf.subarray(0, list.length));
+        off[s] += sign * m;
+        for (let k = 0; k < list.length; k++) left[list[k]] -= m;
+        moved = Math.max(moved, Math.abs(m));
+      }
+      return moved;
+    };
+    const moves = [];
+    for (let round = 0; round < rounds; round++) {
+      const moved = Math.max(sweep(cellsA, offA, 1), sweep(cellsB, offB, -1));
+      moves.push(moved);
+      if (moved < 1e-9) break;
+    }
+    return { offA, offB, left, moves };
+  }
+
+  /* One pair: scan A (0°) and scan B (90°), with B's cell (x + d[0], y + d[1]) lying on A's cell (x, y).
+     Returns everything the page shows: the difference, the offsets, both corrected scans and the pair's map.
+     Cells where the two corrected scans still disagree by more than `cut` times the usual amount are left empty. */
+  function solvePair(A, B, d, cut = 4) {
+    const a = onGrid(A, [0, 0]), b = onGrid(B, d), size = a.values.length;
+    const diff = new Float64Array(size);
+    for (let i = 0; i < size; i++) diff[i] = a.values[i] - b.values[i];
+    const so = stripeOffsets(a, b), usual = typical(so.left);
+    const fixedA = new Float64Array(size), fixedB = new Float64Array(size), map = new Float64Array(size);
+    let both = 0, bad = 0;
+    for (let i = 0; i < size; i++) {
+      fixedA[i] = a.values[i] - so.offA[a.stripe[i]];
+      fixedB[i] = b.stripe[i] >= 0 ? b.values[i] - so.offB[b.stripe[i]] : NaN;
+      map[i] = NaN;
+      if (!Number.isFinite(so.left[i])) continue;
+      both++;
+      if (Math.abs(so.left[i]) > cut * usual) { bad++; continue; }
+      map[i] = 0.5 * (fixedA[i] + fixedB[i]);
+    }
+    const height = median(map);
+    for (let i = 0; i < size; i++) { map[i] -= height; fixedA[i] -= height; fixedB[i] -= height; }
+    return { d, diff, left: so.left, offA: so.offA, offB: so.offB, fixedA, fixedB, map, usual, both, bad, moves: so.moves, placedB: b };
+  }
+
+  /* Where does B lie on A? Try every whole-cell shift within `reach`. For each one subtract the two scans, take the
+     stripes out (with averages here, which is fast and good enough for a search), and see how much is left.
+     At the right shift the mask cancels and the least is left. */
+  function lineUp(A, B, reach) {
+    const N = A.N, size = 2 * reach + 1, surface = new Float64Array(size * size), left = new Float64Array(N * N);
+    const sum = new Float64Array(Math.max(A.nStripes, B.nStripes)), cnt = new Float64Array(sum.length);
+    const sA = new Int16Array(N * N), sB = new Int16Array(N * N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) sA[y * N + x] = stripeOf(A, x, y);
+    const leftover = (dx, dy) => {
+      let n = 0;
+      for (let y = 0; y < N; y++) {
+        const v = y + dy;
+        for (let x = 0; x < N; x++) {
+          const u = x + dx, i = y * N + x;
+          if (v < 0 || v >= N || u < 0 || u >= N) { left[i] = NaN; sB[i] = -1; continue; }
+          left[i] = A.values[i] - B.values[v * N + u];
+          sB[i] = stripeOf(B, u, v);
+          n++;
+        }
+      }
+      for (let round = 0; round < 2; round++) {
+        for (const stripe of [sA, sB]) {
+          sum.fill(0); cnt.fill(0);
+          for (let i = 0; i < N * N; i++) if (left[i] === left[i]) { sum[stripe[i]] += left[i]; cnt[stripe[i]]++; }
+          for (let i = 0; i < N * N; i++) if (left[i] === left[i]) left[i] -= sum[stripe[i]] / cnt[stripe[i]];
+        }
+      }
+      return n;
+    };
+    leftover(0, 0);
+    const cap = 3 * typical(left), cap2 = cap * cap;
+    let best = Infinity, bx = 0, by = 0;
+    for (let dy = -reach; dy <= reach; dy++) {
+      for (let dx = -reach; dx <= reach; dx++) {
+        const n = leftover(dx, dy);
+        let s = 0;
+        for (let i = 0; i < N * N; i++) if (left[i] === left[i]) s += Math.min(left[i] * left[i], cap2);
+        const score = Math.sqrt(s / n);
+        surface[(dy + reach) * size + dx + reach] = score;
+        if (score < best) { best = score; bx = dx; by = dy; }
+      }
+    }
+    return { d: [bx, by], surface, size, reach, best };
+  }
+
+  /* The same search for two finished maps (no stripes left in them): the shift at which they differ least. */
+  function lineUpMaps(a, b, N, reach) {
+    const d0 = new Float64Array(N * N);
+    for (let i = 0; i < N * N; i++) d0[i] = a[i] - b[i];
+    const cap = 3 * typical(d0), cap2 = cap * cap;
+    let best = Infinity, bx = 0, by = 0;
+    for (let dy = -reach; dy <= reach; dy++) {
+      for (let dx = -reach; dx <= reach; dx++) {
+        let s = 0, t = 0, n = 0;
+        for (let y = Math.max(0, -dy); y < Math.min(N, N - dy); y++) {
+          for (let x = Math.max(0, -dx); x < Math.min(N, N - dx); x++) {
+            const v = a[y * N + x] - b[(y + dy) * N + x + dx];
+            if (v === v) { const c = Math.max(-cap, Math.min(cap, v)); s += c * c; t += c; n++; }
+          }
+        }
+        const score = n ? s / n - (t / n) * (t / n) : Infinity;
+        if (score < best) { best = score; bx = dx; by = dy; }
+      }
+    }
+    return [bx, by];
+  }
+  function shifted(map, N, d) {
+    const out = new Float64Array(N * N).fill(NaN);
+    for (let y = Math.max(0, -d[1]); y < Math.min(N, N - d[1]); y++) {
+      for (let x = Math.max(0, -d[0]); x < Math.min(N, N - d[0]); x++) out[y * N + x] = map[(y + d[1]) * N + x + d[0]];
+    }
+    return out;
+  }
+
+  /* Several maps of one area, already on one grid. Each is set to median 0 over the cells all of them have.
+     sd: spread of the maps in each cell that all of them have. repeat: the typical spread of one map, taken from the
+     median of the cell spreads so that a few odd cells cannot move it. mean: average of the maps that have the cell
+     (at least two), leaving out a map that is further than `cut` x repeat from the middle one. */
+  function combine(maps, cut = 4) {
+    const size = maps[0].length, k = maps.length, shared = new Float64Array(size);
+    const stack = maps.map(m => {
+      for (let i = 0; i < size; i++) shared[i] = maps.every(q => Number.isFinite(q[i])) ? m[i] : NaN;
+      const h = median(shared);
+      return m.map(v => v - h);
+    });
+    const avg = new Float64Array(size).fill(NaN), sd = new Float64Array(size).fill(NaN), here = new Float64Array(k);
+    for (let i = 0; i < size; i++) {
+      let s = 0, q = 0;
+      for (const m of stack) { if (!Number.isFinite(m[i])) { s = NaN; break; } s += m[i]; }
+      if (s !== s) continue;
+      for (const m of stack) q += (m[i] - s / k) * (m[i] - s / k);
+      sd[i] = Math.sqrt(q / (k - 1));
+    }
+    /* median of an SD from k values, in units of the true SD: sqrt(median of chi-square(k-1) / (k-1)) */
+    const repeat = median(sd) / ({ 2: 0.6745, 3: 0.8326, 4: 0.8880 }[k] || 1);
+    let left = 0;
+    for (let i = 0; i < size; i++) {
+      let n = 0;
+      for (const m of stack) if (Number.isFinite(m[i])) here[n++] = m[i];
+      if (n < 2) continue;
+      const mid = median(here.subarray(0, n));
+      let s = 0, c = 0;
+      for (let j = 0; j < n; j++) { if (n > 2 && Math.abs(here[j] - mid) > cut * repeat) { left++; continue; } s += here[j]; c++; }
+      avg[i] = s / c;
+    }
+    return { stack, mean: avg, sd, repeat, leftOut: left };
+  }
+
+  return { rng, gauss, median, mean, typical, apart, centred, makeTruth, truthAt, makeScan, stripeOf, medianSubtracted,
+    onGrid, stripeMedians, stripeOffsets, solvePair, lineUp, lineUpMaps, shifted, combine };
+})();
+if (typeof module !== "undefined") module.exports = Pairs;
+</script>
+
+<script id="page">
+const TEXT = (() => {
+  const part = (n, a, b) => (n === 0 ? null : `${Math.abs(n)} ${Math.abs(n) === 1 ? "cell" : "cells"} ${n > 0 ? a : b}`);
+  const shift = (dx, dy) => {
+    const list = [part(dx, "right", "left"), part(dy, "down", "up")].filter(Boolean);
+    return list.length ? list.join(", ") : "not shifted";
+  };
+  return {
+    what: { mask: "m", reading: "reading", diff: "D", fixed: "offset removed", pair: "P", left: "r", dev: "pair − average", mean: "average of three", residual: "R", score: "SD of r" },
+    noValue: "no value",
+    cell: (x, y) => `column ${x}, row ${y}`,
+    shift,
+    trial: (dx, dy) => `90° map tried at: ${shift(dx, dy)}`,
+    grid: { offset: "offset", median: "median" },
+    chart: {
+      y: "offset",
+      g0: "stripes of the 0° scan",
+      g90: "stripes of the 90° scan",
+      found: "median of <span class=m><var>D</var></span> in the stripe: <span class=m><var>â</var><sub><var>i</var></sub></span>, <span class=m><var>b̂</var><sub><var>j</var></sub></span>",
+      put: "offset put into the simulation: <span class=m><var>a</var><sub><var>i</var></sub></span>, <span class=m><var>b</var><sub><var>j</var></sub></span>",
+      tip: (group, i, found, put) => `${group} scan, stripe ${i}&lt;br&gt;median of the difference ${found}&lt;br&gt;offset put in ${put}`,
+      aria: "For every stripe of the pair: the median of the difference, and the offset the simulation gave the stripe",
+      cap: (miss, se, n) => `The chart shows pair 1. Over the ${n} stripes of the three pairs, the medians differ from the offsets put in by <b class="num">${miss}</b> (RMS). The standard error derived above is ${se}. Medians and offsets are each drawn around their own average, because the common constant <span class=m><var>β</var></span> is not known.`,
+    },
+    scaleMain: "Below and above the middle of the map. Every map on this page uses this scale unless it shows its own.",
+    scaleDev: "A finer scale, for these three pictures only.",
+    lineUp: (found, put, ok) => `Pair 1. The leftover is smallest where the 90° map is taken <b>${found}</b>. Put into the simulation: ${put}.` +
+      (ok ? "" : " The search is off here. With this much noise the fine detail of the mask is too weak to place the map exactly."),
+    found: misses => (misses === 0
+      ? "In this run every position was found exactly: each 90° map on its 0° map, and the three finished maps on each other."
+      : `In this run ${misses} of the five positions ${misses === 1 ? "was" : "were"} not found exactly. With this much noise the search is at its limit, and the maps are a little worse for it.`),
+  };
+})();
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id), P = Pairs, T = TEXT;
+  const N = 96, PAD = 8, WD = 8, REACH = 6, LIM = 2.6, DEV = 0.8;
+  const state = { seed: 11, offsets: 1, noise: 0.3, bad: 0.01 };
+
+  /* ---------- colour ---------- */
+  const STOPS = {
+    light: {
+      neg: ["#efefef", "#b6d5f8", "#6aabf1", "#257de0", "#1757ac", "#0e3d7e"],
+      pos: ["#efefef", "#f6c4c0", "#ee9490", "#df5a5b", "#b93034", "#7f1d22"],
+      seq: ["#f3f6fa", "#cce3fd", "#84b9f3", "#338ced", "#1757ac", "#0e3d7e"],
+    },
+    dark: {
+      neg: ["#383838", "#2f5078", "#2f6fb8", "#338ced", "#84b9f3", "#cce3fd"],
+      pos: ["#383838", "#6e3a3b", "#a84444", "#dc4f50", "#f29a98", "#fbd6d4"],
+      seq: ["#1f262e", "#1d3a5f", "#1b64be", "#519ced", "#9dc8f7", "#cce3fd"],
+    },
+  };
+  const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+  const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  function ramp(stops, t) {
+    const p = Math.max(0, Math.min(1, t)) * (stops.length - 1), i = Math.min(stops.length - 2, Math.floor(p)), f = p - i;
+    const a = hex(stops[i]), b = hex(stops[i + 1]);
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+  }
+  const theme = () => STOPS[darkQuery.matches ? "dark" : "light"];
+  /* 512 colours per scale and theme, built once: entry 0 is the low end, 511 the high end. */
+  const tables = {};
+  function table(kind) {
+    const key = kind + (darkQuery.matches ? "-dark" : "-light");
+    if (!tables[key]) {
+      const t = theme(), lut = new Uint8ClampedArray(512 * 3);
+      for (let k = 0; k < 512; k++) {
+        const f = k / 511;
+        lut.set(kind === "seq" ? ramp(t.seq, f) : f < 0.5 ? ramp(t.neg, 1 - 2 * f) : ramp(t.pos, 2 * f - 1), 3 * k);
+      }
+      tables[key] = lut;
+    }
+    return tables[key];
+  }
+  const css = (lut, k) => `rgb(${lut[3 * k]},${lut[3 * k + 1]},${lut[3 * k + 2]})`;
+
+  /* Paint a square map on a canvas. Empty cells stay hatched. o.seq = [value at the light end, value at the dark end]. */
+  function paint(id, data, o = {}) {
+    const n = o.n || N, canvas = $(id), lim = o.lim || LIM;
+    const lut = table(o.seq ? "seq" : "div"), lo = o.seq ? o.seq[0] : -lim, hi = o.seq ? o.seq[1] : lim;
+    canvas.width = n; canvas.height = n;
+    const ctx = canvas.getContext("2d"), img = ctx.createImageData(n, n), px = img.data;
+    for (let i = 0; i < n * n; i++) {
+      const v = data[i];
+      if (!Number.isFinite(v)) continue;
+      const k = 3 * Math.max(0, Math.min(511, Math.round(511 * (v - lo) / (hi - lo))));
+      px[4 * i] = lut[k]; px[4 * i + 1] = lut[k + 1]; px[4 * i + 2] = lut[k + 2]; px[4 * i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    canvas._map = { data, n, what: o.what, cell: o.cell, plain: o.plain };
+  }
+  function legend(id, kind, ticks, text) {
+    const t = theme(), stops = kind === "seq" ? t.seq : [...t.neg.slice().reverse(), ...t.pos.slice(1)];
+    $(id).innerHTML = `<div class="stack"><div class="bar" style="background:linear-gradient(90deg, ${stops.join(",")})"></div>` +
+      `<div class="ticks num">${ticks.map(s => `<span>${s}</span>`).join("")}</div></div><span>${text}</span>`;
+  }
+
+  /* ---------- numbers ---------- */
+  const f2 = v => (Number.isFinite(v) ? v.toFixed(2) : "–");
+  const f3 = v => (Number.isFinite(v) ? v.toFixed(3) : "–");
+  const f4 = v => (Number.isFinite(v) ? v.toFixed(4) : "–");
+  const small = v => (v >= 1 ? v.toFixed(1) : v >= 0.01 ? v.toFixed(3) : v.toFixed(4));
+  const signed = v => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2);
+  const whole = v => (v < 0 ? "−" + Math.abs(v) : String(v));
+  const plus = v => (v > 0 ? "+" + v : whole(v));
+  const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+
+  /* ---------- the nine-number example ---------- */
+  const EX = (() => {
+    const mask = [[-4, -1, 2], [-2, 0, 3], [-3, 1, 5]], a = [3, -2, 1], b = [-1, 2, 0];
+    const mid = l => l.slice().sort((p, q) => p - q)[1];
+    const s0 = mask.map(row => row.map((v, c) => v + a[c]));
+    const s90 = mask.map((row, r) => row.map(v => v + b[r]));
+    const diff = s0.map((row, r) => row.map((v, c) => v - s90[r][c]));
+    const medA = [0, 1, 2].map(c => mid(diff.map(row => row[c])));
+    const fixed0 = s0.map(row => row.map((v, c) => v - medA[c]));
+    const diff2 = s90.map((row, r) => row.map((v, c) => v - fixed0[r][c]));
+    const medB = diff2.map(mid);
+    const fixed90 = s90.map((row, r) => row.map(v => v - medB[r]));
+    const map = fixed0.map((row, r) => row.map((v, c) => (v + fixed90[r][c]) / 2));
+    return {
+      mask: { v: mask },
+      s0: { v: s0, group: "cols", bottom: { label: T.grid.offset, v: a.map(plus) } },
+      s90: { v: s90, group: "rows", side: { label: T.grid.offset, v: b.map(plus) } },
+      diff: { v: diff },
+      diffMed: { v: diff, group: "cols", bottom: { label: T.grid.median, v: medA.map(whole) } },
+      fixed0: { v: fixed0, group: "cols" },
+      diff2: { v: diff2, group: "rows", side: { label: T.grid.median, v: medB.map(whole) } },
+      fixed90: { v: fixed90, group: "rows" },
+      map: { v: map },
+    };
+  })();
+  function drawGrids() {
+    const lut = table("div");
+    const cell = v => `<td class="c"><i style="background:${css(lut, Math.round(255.5 + 255.5 * Math.max(-1, Math.min(1, v / 12))))}">${whole(v)}</i></td>`;
+    for (const el of document.querySelectorAll("[data-g]")) {
+      const g = EX[el.dataset.g];
+      let h = `<table class="ng ${g.group || ""}"><tr><th></th><th>A</th><th>B</th><th>C</th>${g.side ? `<th class="top">${g.side.label}</th>` : ""}</tr>`;
+      g.v.forEach((row, r) => {
+        h += `<tr><th class="rowno">${r + 1}</th>${row.map(cell).join("")}${g.side ? `<td class="x right">${g.side.v[r]}</td>` : ""}</tr>`;
+      });
+      if (g.bottom) h += `<tr><th class="lab">${g.bottom.label}</th>${g.bottom.v.map(v => `<td class="x">${v}</td>`).join("")}</tr>`;
+      el.innerHTML = h + "</table>";
+    }
+  }
+
+  /* ---------- the simulated scans and the method ---------- */
+  function compute() {
+    const r = P.rng(state.seed * 7919 + 13), truth = P.makeTruth(N, PAD, state.seed);
+    const shifts = Array.from({ length: 6 }, () => [Math.floor(r() * 7) - 3, Math.floor(r() * 7) - 3]);
+    if (same(shifts[0], shifts[3])) shifts[3] = [shifts[0][0] > 0 ? shifts[0][0] - 2 : shifts[0][0] + 2, shifts[0][1] > 0 ? shifts[0][1] - 1 : shifts[0][1] + 1];
+    const scans = shifts.map((shift, k) => P.makeScan(truth, { W: WD, orient: k < 3 ? 0 : 90, offsets: state.offsets, noise: state.noise, bad: state.bad, seed: state.seed * 100 + k + 1, shift }));
+
+    /* each pair on its own: one 0° scan with one 90° scan */
+    const pairs = [];
+    for (let k = 0; k < 3; k++) {
+      const A = scans[k], B = scans[k + 3], search = P.lineUp(A, B, REACH);
+      const pair = P.solvePair(A, B, search.d);
+      pair.A = A; pair.B = B; pair.search = search;
+      pair.put = [A.shift[0] - B.shift[0], A.shift[1] - B.shift[1]];
+      pair.mask = P.centred(P.truthAt(truth, A.shift));
+      pairs.push(pair);
+    }
+    /* the three finished maps on the grid of pair 1 */
+    const maps = [pairs[0].map], moves = [[0, 0]], movesPut = [[0, 0]];
+    for (let k = 1; k < 3; k++) {
+      const e = P.lineUpMaps(pairs[0].map, pairs[k].map, N, REACH);
+      moves.push(e); movesPut.push([scans[0].shift[0] - scans[k].shift[0], scans[0].shift[1] - scans[k].shift[1]]);
+      maps.push(P.shifted(pairs[k].map, N, e));
+    }
+    const all = P.combine(maps);
+    /* every scan laid on the grid of pair 1, its residual against the true map, and the median of that in each stripe */
+    const laid = scans.map((scan, k) => {
+      const p = k % 3, e = moves[p], d = k < 3 ? [0, 0] : pairs[p].search.d;
+      return P.onGrid(scan, [e[0] + d[0], e[1] + d[1]]);
+    });
+    const residuals = laid.map(g => g.values.map((v, i) => v - all.mean[i]));
+    const apartFromPut = [];
+    residuals.forEach((res, k) => P.stripeMedians(res, laid[k]).forEach((v, s) => apartFromPut.push(v - scans[k].offset[s])));
+    const common = P.median(apartFromPut);
+    const residualMiss = Math.sqrt(P.mean(apartFromPut.map(v => (v - common) * (v - common))));
+    const misses = pairs.filter(p => !same(p.search.d, p.put)).length + moves.filter((e, k) => !same(e, movesPut[k])).length;
+
+    /* the same pair from median-subtracted scans */
+    const p0 = pairs[0], fromMedian = P.solvePair(P.medianSubtracted(p0.A), P.medianSubtracted(p0.B), p0.search.d);
+    return { scans, pairs, all, misses, residuals, residualMiss, sameMap: P.apart(p0.map, fromMedian.map), medianOnly: P.medianSubtracted(p0.A).values };
+  }
+
+  /* ---------- the offsets chart ---------- */
+  function ticksFor(max) {
+    const step = [0.1, 0.2, 0.5, 1, 2, 5].find(s => max / s <= 3) || 10, out = [];
+    for (let v = -Math.floor(max / step) * step; v <= max + 1e-9; v += step) out.push(Math.abs(v) < 1e-9 ? 0 : v);
+    return out;
+  }
+  const mark = {
+    put: (x, y) => `<circle cx="${x}" cy="${y}" r="8.5" fill="none" stroke="var(--ref)" stroke-width="2.5"/>`,
+    found: (x, y) => `<circle cx="${x}" cy="${y}" r="4.5" fill="var(--s1)" stroke="var(--paper)" stroke-width="1.5"/>`,
+  };
+  const swatch = kind => `<svg viewBox="0 0 22 16">${mark[kind](11, 8)}</svg>`;
+  function offsetChart(pair, se, pairs) {
+    const w = 1000, h = 320, m = { l: 62, r: 16, t: 40, b: 56 }, per = pair.A.nStripes, gap = 1.6;
+    /* the pair cannot know the common height of all offsets, so both sets are drawn around their own average */
+    const around = list => { const c = P.mean(list); return list.map(v => v - c); };
+    const found = around([...pair.offA, ...pair.offB]), put = around([...pair.A.offset, ...pair.B.offset]);
+    const max = Math.max(0.5, ...found.map(Math.abs), ...put.map(Math.abs)) * 1.12;
+    const y = v => m.t + (h - m.t - m.b) * (0.5 - v / (2 * max)), step = (w - m.l - m.r) / (2 * per + gap);
+    const x = k => m.l + (k + (k >= per ? gap : 0) + 0.5) * step;
+    let s = "";
+    for (const v of ticksFor(max)) {
+      s += `<line x1="${m.l}" x2="${w - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(${v === 0 ? "--axis" : "--line"})" stroke-width="1"/>`;
+      s += `<text x="${m.l - 10}" y="${y(v) + 5}" text-anchor="end">${v === 0 ? "0" : signed(v).replace(/0$/, "").replace(/\.$/, "")}</text>`;
+    }
+    s += `<text x="${m.l - 10}" y="${m.t - 16}" text-anchor="end">${T.chart.y}</text>`;
+    for (let k = 0; k < 2 * per; k++) {
+      const i = k % per, group = k < per ? "0°" : "90°";
+      s += mark.put(x(k), y(put[k])) + mark.found(x(k), y(found[k]));
+      s += `<text x="${x(k)}" y="${h - 32}" text-anchor="middle">${i + 1}</text>`;
+      s += `<rect x="${x(k) - step / 2}" y="${m.t}" width="${step}" height="${h - m.t - m.b}" fill="transparent" data-tip="${T.chart.tip(group, i + 1, signed(found[k]), signed(put[k]))}"/>`;
+    }
+    s += `<text x="${(x(0) + x(per - 1)) / 2}" y="${h - 6}" text-anchor="middle">${T.chart.g0}</text>`;
+    s += `<text x="${(x(per) + x(2 * per - 1)) / 2}" y="${h - 6}" text-anchor="middle">${T.chart.g90}</text>`;
+    $("off-chart").innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${T.chart.aria}">${s}</svg>`;
+    $("off-legend").innerHTML = `<span>${swatch("found")}<span>${T.chart.found}</span></span><span>${swatch("put")}<span>${T.chart.put}</span></span>`;
+    /* the error of the medians over all three pairs: 72 stripes say more than 24 */
+    const errors = [];
+    for (const q of pairs) {
+      const f = around([...q.offA, ...q.offB]), t = around([...q.A.offset, ...q.B.offset]);
+      f.forEach((v, k) => errors.push((v - t[k]) * (v - t[k])));
+    }
+    $("off-cap").innerHTML = T.chart.cap(f3(Math.sqrt(P.mean(errors))), f3(se), errors.length);
+  }
+
+  /* ---------- draw everything ---------- */
+  function render() {
+    const R = compute(), p = R.pairs[0], W = T.what;
+    $("o-off").textContent = state.offsets.toFixed(1);
+    $("o-noise").textContent = state.noise.toFixed(2);
+    $("o-bad").textContent = (100 * state.bad).toFixed(1).replace(".0", "") + "%";
+    drawGrids();
+
+    legend("scale-main", "div", ["−" + LIM, "0", "+" + LIM], T.scaleMain);
+    paint("m-true", p.mask, { what: W.mask });
+    paint("m-a", P.centred(p.A.values), { what: W.reading });
+    paint("m-b", P.centred(p.B.values), { what: W.reading });
+
+    /* step 1: where the 90° map lies on the 0° map */
+    const g = p.search;
+    let lo = Infinity, hi = -Infinity;
+    for (const v of g.surface) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    paint("m-surf", g.surface, { n: g.size, seq: [hi, lo], plain: true, what: W.score, cell: (x, y) => T.trial(x - REACH, y - REACH) });
+    $("m-ring").style.left = (100 * (g.d[0] + REACH + 0.5) / g.size) + "%";
+    $("m-ring").style.top = (100 * (g.d[1] + REACH + 0.5) / g.size) + "%";
+    $("lu-cap").innerHTML = T.lineUp(T.shift(g.d[0], g.d[1]), T.shift(p.put[0], p.put[1]), same(g.d, p.put));
+
+    /* step 2: the difference */
+    paint("m-diff", P.centred(p.diff), { what: W.diff });
+
+    /* step 3: the offsets */
+    const cells = p.both / p.A.nStripes, se = 1.2533 * state.noise * Math.SQRT2 / Math.sqrt(cells);
+    $("n-moves").textContent = p.moves.slice(0, 4).map(small).join(", ") + " …";
+    $("n-cells").textContent = Math.round(cells);
+    $("n-se").textContent = f3(se);
+    $("n-se2").textContent = f3(se);
+    offsetChart(p, se, R.pairs);
+
+    /* step 4: both scans corrected, and their average */
+    paint("m-fa", p.fixedA, { what: W.fixed });
+    paint("m-fb", p.fixedB, { what: W.fixed });
+    paint("m-pair", p.map, { what: W.pair });
+    paint("m-true2", p.mask, { what: W.mask });
+    $("r-raw").textContent = f2(P.apart(p.A.values, p.mask));
+    $("r-med").textContent = f2(P.apart(R.medianOnly, p.mask));
+    const pairApart = P.apart(p.map, p.mask);
+    $("r-pair").textContent = f2(pairApart);
+    $("r-pred").textContent = f2(state.noise / Math.SQRT2);
+
+    /* check: what is left of the difference */
+    paint("m-left", p.left, { what: W.left });
+    $("r-left").textContent = f3(p.usual);
+    $("n-half").textContent = f3(p.usual / 2);
+    $("n-pair").textContent = f3(pairApart);
+    $("r-bad").textContent = (100 * p.bad / p.both).toFixed(1) + "%";
+    $("n-same").textContent = f4(R.sameMap);
+
+    /* three pairs */
+    const all = R.all;
+    all.stack.forEach((mp, k) => {
+      paint("p-" + (k + 1), mp, { what: W.pair });
+      paint("q-" + (k + 1), mp.map((v, i) => v - all.mean[i]), { lim: DEV, what: W.dev });
+    });
+    paint("p-mean", all.mean, { what: W.mean });
+    paint("p-true", p.mask, { what: W.mask });
+    legend("scale-dev", "div", ["−" + DEV, "0", "+" + DEV], T.scaleDev);
+    $("r-rep").textContent = "±" + f2(all.repeat);
+    $("r-rep3").textContent = "±" + f2(all.repeat / Math.sqrt(3));
+    $("r-act").textContent = f2(P.apart(all.mean, p.mask));
+    $("r-pred3").textContent = f2(state.noise / Math.sqrt(6));
+    $("n-in").textContent = f3(p.usual / 2);
+    $("n-between").textContent = f3(all.repeat);
+    $("p-cap").innerHTML = T.found(R.misses);
+
+    /* residuals: scan as measured minus the true map */
+    paint("s-0", P.centred(R.residuals[0]), { what: W.residual });
+    paint("s-90", P.centred(R.residuals[3]), { what: W.residual });
+    $("n-res").textContent = f3(R.residualMiss);
+  }
+
+  /* ---------- interaction ---------- */
+  let queued = false;
+  const refresh = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; render(); }); } };
+  const bind = (id, apply) => $(id).addEventListener("input", e => { apply(e.target); refresh(); });
+  bind("c-off", el => { state.offsets = +el.value; });
+  bind("c-noise", el => { state.noise = +el.value; });
+  bind("c-bad", el => { state.bad = +el.value / 100; });
+  $("c-new").addEventListener("click", () => { state.seed = 1 + Math.floor(Math.random() * 9000); refresh(); });
+  darkQuery.addEventListener("change", refresh);
+
+  const tip = $("tip");
+  function showTip(html, x, y) {
+    tip.innerHTML = html; tip.classList.add("on");
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, x + 14)) + "px";
+    tip.style.top = (y + 18 + h > window.innerHeight ? y - h - 12 : y + 18) + "px";
+  }
+  document.addEventListener("pointermove", e => {
+    const el = e.target;
+    if (el instanceof HTMLCanvasElement && el._map) {
+      const b = el.getBoundingClientRect(), mp = el._map;
+      const x = Math.min(mp.n - 1, Math.max(0, Math.floor((e.clientX - b.left) / b.width * mp.n)));
+      const y = Math.min(mp.n - 1, Math.max(0, Math.floor((e.clientY - b.top) / b.height * mp.n)));
+      const v = mp.data[y * mp.n + x];
+      showTip(`${mp.cell ? mp.cell(x, y) : T.cell(x + 1, y + 1)}<br>${mp.what}: <b>${!Number.isFinite(v) ? T.noValue : mp.plain ? v.toFixed(2) : signed(v)}</b>`, e.clientX, e.clientY);
+    } else if (el instanceof Element && el.dataset && el.dataset.tip) {
+      showTip(el.dataset.tip, e.clientX, e.clientY);
+    } else tip.classList.remove("on");
+  });
+  document.addEventListener("pointerleave", () => tip.classList.remove("on"));
+
+  render();
+})();
+</script>
+</body>
+</html>

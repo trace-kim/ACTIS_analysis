@@ -1,0 +1,1207 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>0° 스캔 하나와 90° 스캔 하나로 지도 하나 만들기: 절차와 그것이 성립하는 이유</title>
+<style>
+/* One reading column of about 70 characters; figures widen to 1060 px. All maps share one colour scale unless a figure shows its own. */
+:root {
+  color-scheme: light;
+  --paper: #ffffff; --wash: #f2f4f7; --ink: #17202b; --muted: #55606d; --line: #dce1e7; --axis: #b9c1cb;
+  --accent: #0b6b6f; --accent-wash: #e3f1f1;
+  --s1: #257de0; --ref: #6f7a87;
+  --head: Bahnschrift, "DIN Alternate", "Roboto Condensed", "Segoe UI", system-ui, sans-serif;
+  --text: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+html[lang=ko] {
+  --head: Bahnschrift, Pretendard, "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  --text: Pretendard, "Segoe UI Variable Text", "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --paper: #12171d; --wash: #1a2129; --ink: #e6ebf1; --muted: #a3adb9; --line: #2a333e; --axis: #46515e;
+    --accent: #5cc7c7; --accent-wash: #16302f;
+    --s1: #338ced; --ref: #8a95a2;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 18px/1.6 var(--text); }
+html[lang=ko] body { line-height: 1.75; word-break: keep-all; overflow-wrap: break-word; }
+main { max-width: 1100px; margin: 0 auto; padding: 56px 20px 96px; }
+.col { max-width: 43rem; }
+h1, h2, h3 { font-family: var(--head); font-weight: 600; line-height: 1.2; margin: 0; text-wrap: balance; }
+html[lang=ko] :is(h1, h2, h3) { line-height: 1.3; }
+h1 { font-size: clamp(2.1rem, 4.8vw, 3.1rem); letter-spacing: -0.01em; }
+h2 { font-size: clamp(1.7rem, 3.4vw, 2.15rem); margin-top: 96px; }
+h3 { font-size: 1.35rem; }
+p { margin: 16px 0 0; }
+.lede { font-size: 1.25rem; line-height: 1.55; margin-top: 22px; }
+b, strong { font-weight: 650; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* The method, in a box */
+.method { margin-top: 34px; padding: 24px 28px 26px; background: var(--accent-wash); border-radius: 10px; max-width: 47rem; }
+.method h2 { margin: 0; font-size: 1.45rem; }
+.method ol { margin: 14px 0 0; padding-left: 1.5rem; font-size: 1.14rem; line-height: 1.5; }
+.method li { margin-top: 10px; padding-left: 4px; }
+.method li::marker { font-family: var(--head); font-weight: 600; }
+.method p { margin-top: 18px; }
+
+/* Math: variables in an italic serif, display equations numbered at the right */
+var { font-family: Cambria, "STIX Two Text", "Times New Roman", Times, serif; font-style: italic; font-size: 1.08em; padding-right: 0.07em; }
+sub var, sup var { padding-right: 0.04em; }
+.m { white-space: nowrap; }
+.m sub, .m sup, .eq sub, .eq sup { font-size: 0.72em; line-height: 0; }
+.eq { display: flex; align-items: center; gap: 18px; margin-top: 16px; padding: 13px 18px; background: var(--wash); border-radius: 8px; max-width: 43rem; font-size: 1.12rem; line-height: 1.5; }
+.eq .f { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; padding: 2px 0; }
+.eq .f div + div { margin-top: 6px; }
+.eq .no { color: var(--muted); font-variant-numeric: tabular-nums; }
+.eq .gap { display: inline-block; width: 1.8em; }
+dl.symbols { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 22px; margin: 22px 0 6px; max-width: 43rem; }
+dl.symbols dt { white-space: nowrap; }
+dl.symbols dd { margin: 0; }
+
+/* After each derivation: the same thing in nine numbers, then on a full simulated map */
+.try { margin-top: 34px; padding: 2px 0 6px 22px; border-left: 3px solid var(--line); }
+.try h3 { font-size: 1.15rem; color: var(--muted); }
+.try > :is(.side, figure, .grids, .controls) { margin-top: 18px; }
+
+/* Figures */
+figure { margin: 26px 0 0; }
+figcaption, .cap { margin-top: 14px; color: var(--muted); font-size: 0.95rem; line-height: 1.5; max-width: 43rem; }
+html[lang=ko] :is(figcaption, .cap) { line-height: 1.6; }
+.maps { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
+.panel { flex: 1 1 170px; min-width: 150px; max-width: 290px; }
+.panel.small { flex: 0 1 200px; }
+.name { display: flex; align-items: center; gap: 8px; min-height: 2.9em; padding-bottom: 6px; font-size: 0.95rem; line-height: 1.3; font-weight: 600; }
+.name small { display: block; font-weight: 400; color: var(--muted); font-size: 0.86rem; }
+.name svg { flex: none; width: 20px; height: 20px; color: var(--muted); }
+canvas.map {
+  display: block; width: 100%; aspect-ratio: 1; image-rendering: pixelated; border-radius: 3px;
+  outline: 1px solid var(--line); outline-offset: 0;
+  background: repeating-linear-gradient(45deg, var(--wash) 0 4px, var(--line) 4px 5px);
+}
+.frame { position: relative; }
+.ring { position: absolute; border: 3px solid var(--paper); box-shadow: 0 0 0 2px var(--ink); border-radius: 50%; pointer-events: none; transform: translate(-50%, -50%); width: 24px; height: 24px; }
+.op { flex: none; align-self: center; padding-top: 2.9em; font: 500 2rem/1 var(--head); color: var(--muted); }
+.rule { flex: none; align-self: stretch; width: 1px; background: var(--line); margin: 0 4px; }
+
+/* A picture with its few sentences beside it */
+.side { display: grid; grid-template-columns: minmax(0, 290px) minmax(0, 1fr); gap: 8px 30px; align-items: start; margin-top: 22px; }
+.side.narrow { grid-template-columns: minmax(0, 200px) minmax(0, 1fr); }
+.side > div > p:first-child { margin-top: 2.6em; }
+.side p { max-width: 36rem; }
+
+/* Number grids of the small example */
+.grids { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: flex-start; margin-top: 20px; }
+.grids .op { padding-top: 0; align-self: center; margin-top: 2.2em; }
+.gp .name { min-height: 2.4em; }
+/* every grid has the same 54 px pitch; a stripe is drawn by letting its squares touch */
+table.ng { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.ng td, .ng th { padding: 0; text-align: center; vertical-align: middle; }
+.ng td.c { width: 54px; height: 54px; }
+.ng td.c i { display: grid; place-items: center; width: 48px; height: 48px; margin: 3px; font: 600 1.15rem/1 var(--text); font-style: normal; color: var(--ink); border-radius: 3px; }
+.ng.cols td.c i { width: 46px; height: 54px; margin: 0 4px; border-radius: 0; }
+.ng.rows td.c i { width: 54px; height: 46px; margin: 4px 0; border-radius: 0; }
+.ng th { min-width: 22px; height: 26px; font-weight: 500; font-size: 0.88rem; color: var(--muted); }
+.ng th.rowno { padding-right: 6px; }
+.ng th.lab { padding: 0 8px 0 0; text-align: right; white-space: nowrap; color: var(--accent); font-weight: 650; }
+.ng th.top { padding: 0 0 0 14px; white-space: nowrap; color: var(--accent); font-weight: 650; }
+.ng td.x { width: 54px; height: 40px; color: var(--accent); font: 700 1.15rem/1 var(--text); }
+.ng td.x.right { height: 54px; padding-left: 14px; }
+
+/* Colour scale legends */
+.scale { display: flex; align-items: center; gap: 12px; margin-top: 16px; font-size: 0.9rem; color: var(--muted); flex-wrap: wrap; }
+.scale .bar { width: 220px; height: 12px; border-radius: 2px; outline: 1px solid var(--line); }
+.scale .ticks { display: flex; justify-content: space-between; width: 220px; }
+.scale .stack { display: grid; gap: 3px; }
+
+/* Controls */
+.controls { display: flex; flex-wrap: wrap; gap: 14px 30px; align-items: end; margin-top: 24px; padding: 16px 18px; background: var(--wash); border-radius: 8px; }
+.ctl { display: grid; gap: 4px; font-size: 0.95rem; min-width: 190px; flex: 1 1 190px; max-width: 280px; }
+.ctl > span { display: flex; justify-content: space-between; gap: 10px; }
+.ctl output { font-weight: 650; font-variant-numeric: tabular-nums; }
+input[type=range] { width: 100%; accent-color: var(--accent); height: 28px; margin: 0; }
+button {
+  font: 600 0.98rem var(--text); color: var(--ink); background: var(--paper); border: 1.5px solid var(--axis);
+  border-radius: 6px; padding: 9px 16px; cursor: pointer; min-height: 44px;
+}
+button:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Readouts: one number, one short label */
+.reads { display: flex; flex-wrap: wrap; gap: 18px 32px; margin-top: 14px; }
+.read { flex: 0 1 220px; min-width: 150px; }
+.read b { display: block; font: 600 2.3rem/1.05 var(--head); }
+.read > span { display: block; margin-top: 4px; font-size: 0.95rem; line-height: 1.4; color: var(--muted); }
+.reads-title { margin-top: 28px; font-size: 0.95rem; color: var(--muted); }
+
+/* Steps */
+.reads + .cap, .reads + figcaption { margin-top: 18px; }
+.steps { list-style: none; margin: 36px 0 0; padding: 0; counter-reset: step; }
+.steps > li { counter-increment: step; display: grid; grid-template-columns: 3rem minmax(0, 1fr); gap: 0 18px; margin-top: 60px; }
+.steps > li:first-child { margin-top: 0; }
+.steps > li::before {
+  content: counter(step); font: 600 1.5rem/3rem var(--head); width: 3rem; height: 3rem; text-align: center;
+  border-radius: 50%; background: var(--ink); color: var(--paper);
+}
+.steps h3 { padding-top: 0.55rem; }
+.after { margin-top: 60px; }
+
+.note { margin-top: 30px; padding: 16px 20px; background: var(--wash); border-left: 4px solid var(--accent); border-radius: 0 8px 8px 0; max-width: 43rem; }
+.note p:first-child { margin-top: 0; }
+ul.plain { margin: 16px 0 0; padding-left: 1.3rem; max-width: 43rem; }
+ul.plain li { margin-top: 12px; }
+table.rows3 { border-collapse: collapse; margin-top: 16px; font-size: 0.97rem; font-variant-numeric: tabular-nums; }
+table.rows3 th, table.rows3 td { text-align: left; padding: 8px 22px 8px 0; border-bottom: 1px solid var(--line); font-weight: 400; }
+table.rows3 thead th { font-weight: 650; border-bottom: 2px solid var(--ink); }
+
+/* Chart */
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { font-family: var(--text); font-size: 14.5px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 26px; font-size: 0.95rem; margin-bottom: 10px; }
+.legend > span { display: inline-flex; align-items: center; gap: 8px; }
+.legend svg { width: 22px; height: 16px; overflow: visible; }
+
+#tip {
+  position: fixed; z-index: 10; pointer-events: none; padding: 7px 11px; border-radius: 6px; background: var(--ink); color: var(--paper);
+  font-size: 0.9rem; line-height: 1.35; font-variant-numeric: tabular-nums; opacity: 0; transition: opacity 0.08s; max-width: 280px;
+}
+#tip.on { opacity: 1; }
+@media (max-width: 700px) {
+  body { font-size: 17px; }
+  main { padding-top: 32px; }
+  .op { padding-top: 0; flex-basis: 100%; text-align: center; }
+  .grids .op { flex-basis: auto; margin-top: 2.2em; }
+  .rule { display: none; }
+  .steps > li { grid-template-columns: 1fr; }
+  .steps > li::before { margin-bottom: 10px; }
+  .side, .side.narrow { grid-template-columns: 1fr; }
+  .side > div > p:first-child { margin-top: 8px; }
+  .side .panel { max-width: 290px; }
+  .method { padding: 20px 20px 22px; }
+  .try { padding-left: 14px; }
+  .eq { font-size: 1rem; padding: 11px 12px; gap: 10px; }
+  .eq .f { white-space: normal; }
+  .eq .gap { width: 1em; }
+  dl.symbols { grid-template-columns: 1fr; gap: 2px; }
+  dl.symbols dd { margin-bottom: 10px; }
+}
+@media print { .controls, #tip { display: none; } h2 { break-after: avoid; } figure, .note, .side { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="g0" viewBox="0 0 20 20"><rect x="1" y="1" width="18" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6 3.5v13M10 3.5v13M14 3.5v13" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="g90" viewBox="0 0 20 20"><rect x="1" y="1" width="18" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3.5 6h13M3.5 10h13M3.5 14h13" stroke="currentColor" stroke-width="2"/></symbol>
+</svg>
+<main>
+
+<header>
+  <h1 class="col">0° 스캔 하나와 90° 스캔 하나로 지도 하나 만들기: 절차와 그것이 성립하는 이유</h1>
+  <p class="lede col">중앙값을 빼면 stripe를 따라가는 변동은 남고, stripe와 stripe 사이의 정보는 사라집니다. 같은 영역을 90°로 찍은 스캔에는 바로 그 정보가 남아 있습니다. 이 문서는 스캔 한 쌍에 대한 절차를 적고, 스캔이 무엇을 측정하는지에 대한 모델에서 각 단계를 유도하고, 각 단계를 두 번 확인합니다. 한 번은 손으로 계산할 수 있는 숫자 아홉 개로, 한 번은 시뮬레이션한 전체 크기의 지도로 확인합니다.</p>
+
+  <section class="method" aria-labelledby="method-title">
+    <h2 id="method-title">절차</h2>
+    <p>한 쌍, 곧 0° 스캔 <span class="m"><var>A</var></span> 하나와 90° 스캔 <span class="m"><var>B</var></span> 하나에 대해:</p>
+    <ol>
+      <li><b>위치를 맞춥니다.</b> 90° 지도를 0° 지도 위에 올려서, 마스크의 같은 자리가 서로 겹치게 합니다.</li>
+      <li><b>뺍니다.</b> <span class="m"><var>D</var> = <var>A</var> − <var>B</var></span>. 마스크가 지워집니다. 두 스캔의 stripe 오프셋만 남습니다.</li>
+      <li><b>오프셋을 없앱니다.</b> stripe 안에서 구한 <span class="m"><var>D</var></span>의 중앙값이 그 stripe의 오프셋입니다. stripe에서 그만큼 뺍니다. 0° stripe, 90° stripe 순서로 하고, 더 변하지 않을 때까지 되풀이합니다.</li>
+      <li><b>평균합니다.</b> 이제 두 지도는 잡음만큼만 다릅니다. 둘의 평균을 중앙값이 0이 되게 맞춘 것이 이 쌍의 지도입니다.</li>
+    </ol>
+    <p>세 쌍 각각에 대해 따로 이렇게 합니다. 세 지도의 평균이 변동의 참값 지도이고, 세 지도의 산포가 반복성이며, 원본 스캔에서 참값 지도를 뺀 것이 그 스캔의 잔차 지도입니다.</p>
+    <p>아래에서는 2, 3, 4, 1단계의 순서로 설명합니다. 1단계가 성립하는 이유가 2단계와 3단계에 기대고 있기 때문입니다.</p>
+  </section>
+</header>
+
+<section>
+  <h2 class="col">스캔이 측정하는 것</h2>
+  <dl class="symbols">
+    <dt><span class="m">(<var>x</var>, <var>y</var>)</span></dt><dd>마스크 위의 한 자리. <span class="m"><var>x</var></span>는 왼쪽에서 오른쪽으로, <span class="m"><var>y</var></span>는 위에서 아래로 갑니다.</dd>
+    <dt><span class="m"><var>m</var>(<var>x</var>, <var>y</var>)</span></dt><dd>그 자리에서의 마스크 CD. 우리가 알고 싶은 것입니다.</dd>
+    <dt><span class="m"><var>A</var>(<var>x</var>, <var>y</var>)</span></dt><dd>그 자리에서의 0° 스캔 측정값. stripe가 위에서 아래로 달리므로 stripe 번호 <span class="m"><var>i</var></span>는 <span class="m"><var>x</var></span>에만 달려 있습니다.</dd>
+    <dt><span class="m"><var>B</var>(<var>x</var>, <var>y</var>)</span></dt><dd>그 자리에서의 90° 스캔 측정값. 지도를 되돌려서 0° 지도 위에 올린 뒤의 값입니다. stripe가 왼쪽에서 오른쪽으로 달리므로 stripe 번호 <span class="m"><var>j</var></span>는 <span class="m"><var>y</var></span>에만 달려 있습니다.</dd>
+    <dt><span class="m"><var>a</var><sub><var>i</var></sub></span>, <span class="m"><var>b</var><sub><var>j</var></sub></span></dt><dd>0° stripe <span class="m"><var>i</var></span>의 오프셋과 90° stripe <span class="m"><var>j</var></span>의 오프셋. stripe마다 하나씩 있는, 모르는 상수입니다.</dd>
+    <dt><span class="m"><var>ε</var><sub><var>A</var></sub></span>, <span class="m"><var>ε</var><sub><var>B</var></sub></span></dt><dd>측정값마다의 잡음. 측정값끼리 서로 독립이고, 평균은 0, 표준편차는 <span class="m"><var>σ</var></span>입니다.</dd>
+  </dl>
+  <div class="eq" id="eq-1"><div class="f"><div><var>A</var>(<var>x</var>, <var>y</var>) = <var>m</var>(<var>x</var>, <var>y</var>) + <var>a</var><sub><var>i</var></sub> + <var>ε</var><sub><var>A</var></sub>(<var>x</var>, <var>y</var>),<span class="gap"></span><var>i</var> = <var>i</var>(<var>x</var>)</div></div><div class="no">(1)</div></div>
+  <div class="eq" id="eq-2"><div class="f"><div><var>B</var>(<var>x</var>, <var>y</var>) = <var>m</var>(<var>x</var>, <var>y</var>) + <var>b</var><sub><var>j</var></sub> + <var>ε</var><sub><var>B</var></sub>(<var>x</var>, <var>y</var>),<span class="gap"></span><var>j</var> = <var>j</var>(<var>y</var>)</div></div><div class="no">(2)</div></div>
+  <p class="col">가정은 하나입니다. 한 stripe 안에서 장비는 상수 하나만 더하고 그 밖에는 아무것도 더하지 않는다는 것입니다. 중앙값 빼기도 같은 가정 위에 서 있습니다. stripe를 따라가는 변동을 마스크의 것으로 보기 때문입니다. 이 가정이 깨질 때 어떻게 되는지는 마지막 절에서 다룹니다.</p>
+  <p class="col"><b>이 표기로 쓴 중앙값 빼기.</b> stripe <span class="m"><var>i</var></span>의 모든 셀에 대한 중앙값을 <span class="m">med<sub><var>i</var></sub>[·]</span>로 씁니다. 상수는 중앙값 밖으로 꺼낼 수 있으므로</p>
+  <div class="eq" id="eq-3"><div class="f"><div>med<sub><var>i</var></sub>[<var>A</var>] = <var>a</var><sub><var>i</var></sub> + <var>M</var><sub><var>i</var></sub>,<span class="gap"></span><var>M</var><sub><var>i</var></sub> = med<sub><var>i</var></sub>[<var>m</var> + <var>ε</var><sub><var>A</var></sub>] ≈ med<sub><var>i</var></sub>[<var>m</var>]</div></div><div class="no">(3)</div></div>
+  <p class="col">이고, 이것을 stripe에서 빼면</p>
+  <div class="eq" id="eq-4"><div class="f"><div><var>A</var> − med<sub><var>i</var></sub>[<var>A</var>] = <var>m</var>(<var>x</var>, <var>y</var>) − <var>M</var><sub><var>i</var></sub> + <var>ε</var><sub><var>A</var></sub>(<var>x</var>, <var>y</var>)</div></div><div class="no">(4)</div></div>
+  <p class="col">입니다. 장비의 오프셋 <span class="m"><var>a</var><sub><var>i</var></sub></span>가 사라지는데, 그 stripe에서의 마스크 자체의 높이 <span class="m"><var>M</var><sub><var>i</var></sub></span>도 함께 사라집니다. <span class="m"><var>M</var><sub><var>i</var></sub></span>가 바로 stripe 사이의 정보입니다. 식 (4)는 식 (1)와 같은 꼴이고, <span class="m"><var>a</var><sub><var>i</var></sub></span> 자리에 모르는 상수 <span class="m">−<var>M</var><sub><var>i</var></sub></span>가 들어가 있을 뿐입니다. 그러므로 원본 지도와 중앙값을 뺀 지도는 같은 문제입니다. stripe마다 모르는 상수가 하나씩 있습니다. 아래의 내용은 둘 모두에 성립하고, 둘이 같은 지도를 준다는 증명은 1단계 다음에 나옵니다.</p>
+
+  <div class="try">
+    <h3>숫자 아홉 개로 확인</h3>
+    <p class="col">3 × 3 자리의 마스크이고 잡음은 없습니다. 0° 스캔에는 stripe A, B, C가 있고 오프셋은 <span class="m"><var>a</var></span> = (+3, −2, +1)입니다. 90° 스캔에는 stripe 1, 2, 3이 있고 오프셋은 <span class="m"><var>b</var></span> = (−1, +2, 0)입니다.</p>
+    <div class="grids">
+      <div class="gp"><div class="name"><span>마스크 <span class="m"><var>m</var></span><small>알고 싶은 것</small></span></div><div data-g="mask"></div></div>
+      <div class="gp"><div class="name"><svg><use href="#g0"/></svg><span>0° 스캔 <span class="m"><var>A</var></span><small>식 (1)</small></span></div><div data-g="s0"></div></div>
+      <div class="gp"><div class="name"><svg><use href="#g90"/></svg><span>90° 스캔 <span class="m"><var>B</var></span><small>식 (2)</small></span></div><div data-g="s90"></div></div>
+    </div>
+    <p class="col">stripe를 따라가는 방향으로는 측정값이 맞습니다. 0° 스캔의 stripe A는 −1, 1, 0이고 마스크의 그 자리는 −4, −2, −3입니다. 둘 다 2 올라갔다가 1 내려갑니다. stripe에서 stripe로 넘어가는 방향으로는 틀립니다. 마스크의 맨 윗줄은 −4, −1, 2인데 0° 스캔은 −1, −3, 3으로 읽습니다.</p>
+  </div>
+
+  <div class="try">
+    <h3>시뮬레이션한 전체 지도에서 확인</h3>
+    <p class="col">96 × 96셀의 시뮬레이션 마스크를, 식 (1)와 (2)를 따르는 시뮬레이션 장비로 스캔했습니다. 스캔마다 폭 8셀의 stripe가 12개입니다. 측정값마다 잡음이 있고, 튀는 측정값(3에서 6만큼 벗어난 값)이 조금 섞여 있으며, 90° 지도는 0° 지도에서 몇 셀 어긋나 있습니다. 아래의 그림과 숫자는 모두 이 스캔들로 브라우저에서 바로 계산한 것입니다. 실제 ACTIS 데이터는 하나도 없습니다. 마스크 자체의 산포가 1이고, 모든 숫자는 이 단위입니다.</p>
+    <div class="controls">
+      <label class="ctl"><span>stripe 오프셋의 크기 <output id="o-off"></output></span><input type="range" id="c-off" min="0" max="2" step="0.1" value="1"></label>
+      <label class="ctl"><span><span>측정값마다의 잡음 <span class="m"><var>σ</var></span></span> <output id="o-noise"></output></span><input type="range" id="c-noise" min="0.05" max="0.5" step="0.05" value="0.3"></label>
+      <label class="ctl"><span>튀는 측정값 <output id="o-bad"></output></span><input type="range" id="c-bad" min="0" max="5" step="0.5" value="1"></label>
+      <button type="button" id="c-new">새 마스크</button>
+    </div>
+    <figure>
+      <div class="maps">
+        <div class="panel"><div class="name"><span>마스크 <span class="m"><var>m</var></span><small>알고 싶은 것</small></span></div><canvas class="map" id="m-true"></canvas></div>
+        <div class="panel"><div class="name"><svg><use href="#g0"/></svg><span>0° 스캔 <span class="m"><var>A</var></span><small>측정한 그대로</small></span></div><canvas class="map" id="m-a"></canvas></div>
+        <div class="panel"><div class="name"><svg><use href="#g90"/></svg><span>90° 스캔 <span class="m"><var>B</var></span><small>측정한 그대로</small></span></div><canvas class="map" id="m-b"></canvas></div>
+      </div>
+      <div class="scale" id="scale-main"></div>
+      <figcaption>오프셋 <span class="m"><var>a</var><sub><var>i</var></sub></span>는 0° 스캔에서 세로 띠로, 오프셋 <span class="m"><var>b</var><sub><var>j</var></sub></span>는 90° 스캔에서 가로 띠로 보입니다.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section>
+  <h2 class="col">2단계. 빼기: 마스크가 지워지는 이유</h2>
+  <p class="col">같은 자리에서 식 (1)에서 식 (2)를 뺍니다.</p>
+  <div class="eq" id="eq-5"><div class="f"><div><var>D</var>(<var>x</var>, <var>y</var>) = <var>A</var>(<var>x</var>, <var>y</var>) − <var>B</var>(<var>x</var>, <var>y</var>) = <var>a</var><sub><var>i</var></sub> − <var>b</var><sub><var>j</var></sub> + <var>ε</var><sub><var>A</var></sub> − <var>ε</var><sub><var>B</var></sub></div></div><div class="no">(5)</div></div>
+  <p class="col"><span class="m"><var>m</var>(<var>x</var>, <var>y</var>)</span>는 두 측정값에 같은 값으로 들어 있습니다. 두 스캔이 같은 마스크의 같은 자리를 읽기 때문입니다. 그래서 마스크가 어떤 모양이든 정확히 지워집니다. 지도의 위치를 먼저 맞춰야 하는 이유도 이것입니다(1단계).</p>
+  <p class="col">남는 것은 두 stripe 번호를 통해서만 자리에 달려 있습니다. 0° stripe <span class="m"><var>i</var></span>와 90° stripe <span class="m"><var>j</var></span>가 겹치는 블록 안에서는 <span class="m"><var>D</var></span>의 모든 셀이 같은 기댓값 <span class="m"><var>a</var><sub><var>i</var></sub> − <var>b</var><sub><var>j</var></sub></span>를 갖습니다. <span class="m"><var>D</var></span>의 잡음은 표준편차가 <span class="m"><var>σ</var>√2</span>입니다. 독립인 두 잡음을 뺐기 때문입니다.</p>
+  <p class="col"><b>정보는 충분합니다. 상수 하나만 빼고.</b> 0° 스캔에 stripe가 <span class="m"><var>I</var></span>개, 90° 스캔에 stripe가 <span class="m"><var>J</var></span>개 있으면 겹치는 블록은 <span class="m"><var>I</var>·<var>J</var></span>개이고 모르는 오프셋은 <span class="m"><var>I</var> + <var>J</var></span>개뿐입니다. 시뮬레이션에서는 64셀짜리 블록이 144개이고 모르는 값은 24개입니다. 그런데</p>
+  <div class="eq" id="eq-6"><div class="f"><div>(<var>a</var><sub><var>i</var></sub> + <var>c</var>) − (<var>b</var><sub><var>j</var></sub> + <var>c</var>) = <var>a</var><sub><var>i</var></sub> − <var>b</var><sub><var>j</var></sub><span class="gap"></span>for any <var>c</var></div></div><div class="no">(6)</div></div>
+  <p class="col">입니다. 두 스캔의 모든 오프셋에 같은 수를 더해도 차이는 하나도 변하지 않습니다. 그래서 <span class="m"><var>D</var></span>는 모든 오프셋을 공통 상수 하나만 빼고 정합니다. 그 밖에 정해지지 않는 것은 없습니다. 두 가지 오프셋 묶음이 같은 차이를 준다면 모든 <span class="m"><var>i</var></span>와 모든 <span class="m"><var>j</var></span>에 대해 <span class="m"><var>a</var><sub><var>i</var></sub> − <var>a</var>′<sub><var>i</var></sub> = <var>b</var><sub><var>j</var></sub> − <var>b</var>′<sub><var>j</var></sub></span>이고, 이것은 양쪽이 하나의 같은 상수일 때에만 가능하기 때문입니다.</p>
+
+  <div class="try">
+    <h3>숫자 아홉 개로 확인</h3>
+    <div class="grids">
+      <div class="gp"><div class="name"><svg><use href="#g0"/></svg><span>0° 스캔 <span class="m"><var>A</var></span></span></div><div data-g="s0"></div></div>
+      <div class="op">−</div>
+      <div class="gp"><div class="name"><svg><use href="#g90"/></svg><span>90° 스캔 <span class="m"><var>B</var></span></span></div><div data-g="s90"></div></div>
+      <div class="op">=</div>
+      <div class="gp"><div class="name"><span>차이 <span class="m"><var>D</var></span></span></div><div data-g="diff"></div></div>
+    </div>
+    <p class="col">마스크가 사라졌습니다. 숫자 하나하나는 식 (5)대로 그 블록의 <span class="m"><var>a</var><sub><var>i</var></sub> − <var>b</var><sub><var>j</var></sub></span>입니다. 맨 왼쪽 위는 (+3) − (−1) = 4이고, 맨 오른쪽 아래는 (+1) − 0 = 1입니다.</p>
+  </div>
+
+  <div class="try">
+    <h3>시뮬레이션한 전체 지도에서 확인</h3>
+    <div class="side">
+      <div class="panel"><div class="name"><span><span class="m"><var>D</var> = <var>A</var> − <var>B</var></span></span></div><canvas class="map" id="m-diff"></canvas></div>
+      <div>
+        <p>그림에서 마스크가 사라졌습니다. 사각형 하나하나가 블록 하나이고, 그 값은 <span class="m"><var>a</var><sub><var>i</var></sub> − <var>b</var><sub><var>j</var></sub></span>에 잡음이 더해진 것입니다. 세로 띠가 <span class="m"><var>a</var><sub><var>i</var></sub></span>이고 가로 띠가 <span class="m"><var>b</var><sub><var>j</var></sub></span>입니다.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2 class="col">3단계. stripe 안에서 구한 차이의 중앙값이 그 stripe의 오프셋인 이유</h2>
+  <p class="col"><span class="m"><var>D</var></span>의 셀 가운데 0° stripe <span class="m"><var>i</var></span>에 속한 것을 모두 모읍니다. 식 (5)에 따라 <span class="m"><var>a</var><sub><var>i</var></sub></span>는 이 셀들 모두에서 같습니다. 나머지는 셀마다 다릅니다. <span class="m"><var>y</var></span>가 stripe를 따라 내려가는 동안 <span class="m"><var>b</var><sub><var>j</var></sub></span>는 90° stripe 하나하나의 값을 차례로 갖고, 잡음은 셀마다 다릅니다. 상수 <span class="m"><var>a</var><sub><var>i</var></sub></span>를 중앙값 밖으로 꺼내면</p>
+  <div class="eq" id="eq-7"><div class="f"><div>med<sub><var>i</var></sub>[<var>D</var>] = <var>a</var><sub><var>i</var></sub> − <var>β</var><sub><var>i</var></sub>,<span class="gap"></span><var>β</var><sub><var>i</var></sub> = med<sub><var>i</var></sub>[<var>b</var><sub><var>j</var></sub> + <var>ε</var><sub><var>B</var></sub> − <var>ε</var><sub><var>A</var></sub>]</div></div><div class="no">(7)</div></div>
+  <p class="col">입니다. <span class="m"><var>β</var><sub><var>i</var></sub></span>는 stripe <span class="m"><var>i</var></span>를 따라가며 만나는 90° 오프셋들의 중앙값이고, 잡음 때문에 조금 흐려져 있습니다. 모든 0° stripe는 같은 90° stripe들을 같은 길이만큼씩 지나가므로, <span class="m"><var>β</var><sub><var>i</var></sub></span>는 모든 <span class="m"><var>i</var></span>에 대해 거의 같은 하나의 수 <span class="m"><var>β</var></span>입니다. 따라서 0° 오프셋의 첫 추정값은</p>
+  <div class="eq" id="eq-8"><div class="f"><div><var>â</var><sub><var>i</var></sub> = med<sub><var>i</var></sub>[<var>D</var>] ≈ <var>a</var><sub><var>i</var></sub> − <var>β</var></div></div><div class="no">(8)</div></div>
+  <p class="col">입니다. 이제 <span class="m"><var>D</var></span>에서 <span class="m"><var>â</var><sub><var>i</var></sub></span>를 뺍니다. 남는 것은 <span class="m"><var>β</var> − <var>b</var><sub><var>j</var></sub></span>에 잡음이 더해진 것입니다. 90° stripe <span class="m"><var>j</var></span> 안에서는 이것이 상수 더하기 잡음이므로, 그 중앙값이 90° 오프셋을 줍니다.</p>
+  <div class="eq" id="eq-9"><div class="f"><div><var>b̂</var><sub><var>j</var></sub> = −med<sub><var>j</var></sub>[<var>D</var> − <var>â</var><sub><var>i</var></sub>] ≈ <var>b</var><sub><var>j</var></sub> − <var>β</var></div></div><div class="no">(9)</div></div>
+  <p class="col">두 묶음 모두 참 오프셋에서 같은 <span class="m"><var>β</var></span>를 뺀 값으로 나옵니다. 이 <span class="m"><var>β</var></span>가 식 (6)가 정하지 못하고 남겨 둔 상수입니다.</p>
+
+  <p class="col"><b>중앙값을 되풀이해서 구하는 이유.</b> <span class="m"><var>β</var><sub><var>i</var></sub></span>는 모든 stripe에서 정확히 같지는 않습니다. 잡음 때문에 섞인 값들의 중앙값이 stripe마다 조금씩 다르고, 겹치는 영역의 가장자리에 있는 stripe는 셀 수가 적습니다. 그래서 첫 회를 마친 뒤에도 남은 차이</p>
+  <div class="eq" id="eq-10"><div class="f"><div><var>r</var>(<var>x</var>, <var>y</var>) = <var>D</var> − <var>â</var><sub><var>i</var></sub> + <var>b̂</var><sub><var>j</var></sub></div></div><div class="no">(10)</div></div>
+  <p class="col">는 stripe마다 작은 중앙값을 갖습니다. 같은 두 중앙값을 이번에는 <span class="m"><var>r</var></span>에 대해 다시 구해서 <span class="m"><var>â</var><sub><var>i</var></sub></span>와 <span class="m"><var>b̂</var><sub><var>j</var></sub></span>에 더합니다. 큰 항들은 이미 <span class="m"><var>r</var></span>에서 빠져 있으므로 이 보정은 작고, 회를 거듭할수록 줄어듭니다. 끝나는 조건은 두 스캔의 모든 stripe에서 <span class="m"><var>r</var></span>의 중앙값이 0이 되는 것입니다. 시뮬레이션에서 회마다 가장 큰 보정은 <b class="num" id="n-moves"></b>이고, 여섯 번째 회에서 멈춥니다. 이 절차는 median polish라는 이름으로 알려져 있습니다.</p>
+
+  <p class="col"><b>평균이 아니라 중앙값인 이유.</b> 중앙값 대신 평균을 쓰면 같은 절차가 최소제곱 해를 줍니다. 그런데 stripe의 셀 가운데 비율 <span class="m"><var>p</var></span>가 <span class="m"><var>g</var></span>만큼 벗어나 있으면 평균은 <span class="m"><var>p</var> <var>g</var></span>만큼 움직이고, <span class="m"><var>g</var></span>가 커지는 만큼 한없이 움직입니다. 중앙값은 정상인 셀들의 ½ + <span class="m"><var>p</var></span>/2 분위점까지만 움직입니다. 정규분포 잡음이라면 <span class="m"><var>g</var></span>가 얼마든 많아야 <span class="m">1.25 <var>p</var> <var>σ</var>√2</span>입니다. <span class="m"><var>p</var></span> = 2&nbsp;%, <span class="m"><var>g</var></span> = 4.5, <span class="m"><var>σ</var></span> = 0.3이면 평균은 0.09 움직이고 중앙값은 많아야 0.011 움직입니다.</p>
+  <p class="col"><b>오프셋 하나의 정확도.</b> 표준편차 <span class="m"><var>σ</var>√2</span>인 정규분포 잡음을 가진 셀 <span class="m"><var>n</var></span>개의 중앙값은 표준오차가 <span class="m">1.25 <var>σ</var>√2 / √<var>n</var></span>입니다. 평균이라면 <span class="m"><var>σ</var>√2 / √<var>n</var></span>이므로, 강건함의 대가가 25&nbsp;%입니다. 시뮬레이션에서 stripe 하나가 겹치는 영역 안에 갖는 셀은 약 <span class="m"><var>n</var></span> = <b class="num" id="n-cells"></b>개이고, 표준오차는 <b class="num" id="n-se"></b>입니다.</p>
+
+  <div class="try">
+    <h3>숫자 아홉 개로 확인</h3>
+    <p class="col">먼저 0° stripe입니다. <span class="m"><var>D</var></span>에서 stripe A에는 4, 1, 3이 있고 중앙값은 3입니다. stripe B에는 −1, −4, −2가 있고 중앙값은 −2입니다. stripe C에는 2, −1, 1이 있고 중앙값은 1입니다. 식 (7)에 따라 각 중앙값은 <span class="m"><var>a</var><sub><var>i</var></sub> − <var>β</var></span>인데, 여기서는 <span class="m"><var>β</var></span> = med(−1, +2, 0) = 0이므로 중앙값이 곧 오프셋 +3, −2, +1입니다. <span class="m"><var>β</var></span>가 1이었다면 모두 1씩 작게 나왔을 것입니다.</p>
+    <div class="grids">
+      <div class="gp"><div class="name"><span><span class="m"><var>D</var></span><small>0° stripe마다 아래에 <span class="m">med<sub><var>i</var></sub>[<var>D</var>]</span></small></span></div><div data-g="diffMed"></div></div>
+      <div class="op">→</div>
+      <div class="gp"><div class="name"><svg><use href="#g0"/></svg><span><span class="m"><var>A</var> − <var>â</var><sub><var>i</var></sub></span><small>오프셋을 뺀 0° 스캔</small></span></div><div data-g="fixed0"></div></div>
+    </div>
+    <p class="col">다음은 90° stripe입니다. <span class="m"><var>B</var></span>에서 오프셋을 뺀 0° 스캔을 빼면 <span class="m">−(<var>D</var> − <var>â</var><sub><var>i</var></sub>)</span>이므로, 식 (9)에 따라 90° stripe마다의 중앙값이 <span class="m"><var>b̂</var><sub><var>j</var></sub></span>입니다. stripe마다 같은 숫자가 세 번 들어 있습니다. −1, +2, 0이고, 이것이 오프셋 <span class="m"><var>b</var><sub><var>j</var></sub></span>입니다.</p>
+    <div class="grids">
+      <div class="gp"><div class="name"><span><span class="m"><var>B</var> − (<var>A</var> − <var>â</var><sub><var>i</var></sub>)</span><small>90° stripe마다 옆에 중앙값</small></span></div><div data-g="diff2"></div></div>
+      <div class="op">→</div>
+      <div class="gp"><div class="name"><svg><use href="#g90"/></svg><span><span class="m"><var>B</var> − <var>b̂</var><sub><var>j</var></sub></span><small>오프셋을 뺀 90° 스캔</small></span></div><div data-g="fixed90"></div></div>
+    </div>
+  </div>
+
+  <div class="try">
+    <h3>시뮬레이션한 전체 지도에서 확인</h3>
+    <figure class="chart">
+      <div class="legend" id="off-legend"></div>
+      <div id="off-chart"></div>
+      <figcaption id="off-cap"></figcaption>
+    </figure>
+  </div>
+</section>
+
+<section>
+  <h2 class="col">4단계. 오프셋을 뺀 두 스캔과 그 평균</h2>
+  <p class="col">식 (8)를 식 (1)에, 식 (9)를 식 (2)에 넣습니다.</p>
+  <div class="eq" id="eq-11"><div class="f"><div><var>A</var> − <var>â</var><sub><var>i</var></sub> = <var>m</var> + <var>β</var> + <var>ε</var><sub><var>A</var></sub></div><div><var>B</var> − <var>b̂</var><sub><var>j</var></sub> = <var>m</var> + <var>β</var> + <var>ε</var><sub><var>B</var></sub></div></div><div class="no">(11)</div></div>
+  <p class="col">오프셋을 뺀 스캔은 둘 다 마스크, 같은 상수 <span class="m"><var>β</var></span>, 그리고 자기 잡음의 합입니다. 둘 모두에서 stripe가 사라졌으므로 셀마다 평균할 수 있습니다.</p>
+  <div class="eq" id="eq-12"><div class="f"><div><var>P</var> = ½[(<var>A</var> − <var>â</var><sub><var>i</var></sub>) + (<var>B</var> − <var>b̂</var><sub><var>j</var></sub>)] = <var>m</var> + <var>β</var> + ½(<var>ε</var><sub><var>A</var></sub> + <var>ε</var><sub><var>B</var></sub>)</div></div><div class="no">(12)</div></div>
+  <p class="col"><span class="m"><var>P</var></span>의 잡음은 표준편차가 <span class="m"><var>σ</var>/√2</span>입니다. 독립인 두 측정값을 평균했기 때문입니다. 오프셋의 오차(각각 <span class="num" id="n-se2"></span>)는 여기에 제곱합으로 더해지고, 소수 셋째 자리를 바꾸는 정도입니다.</p>
+  <p class="col"><b>상수.</b> 식 (6)에 따라 한 쌍으로는 <span class="m"><var>β</var></span>가 얼마인지 알 수 없습니다. 원본 지도라면 <span class="m"><var>β</var></span>에는 장비의 평균 오프셋이, 중앙값을 뺀 지도라면 마스크의 stripe 중앙값들이 들어 있습니다. 그래서 지도의 중앙값을 0으로 맞춥니다.</p>
+  <div class="eq" id="eq-13"><div class="f"><div><var>P</var> − med[<var>P</var>] ≈ <var>m</var> − med[<var>m</var>] + ½(<var>ε</var><sub><var>A</var></sub> + <var>ε</var><sub><var>B</var></sub>)</div></div><div class="no">(13)</div></div>
+  <p class="col">이것이 쌍의 변동 지도입니다. 마스크를 그 자신의 중앙값 기준으로 본 것이고, 잡음은 <span class="m"><var>σ</var>/√2</span>입니다.</p>
+
+  <div class="try">
+    <h3>숫자 아홉 개로 확인</h3>
+    <div class="grids">
+      <div class="gp"><div class="name"><svg><use href="#g0"/></svg><span><span class="m"><var>A</var> − <var>â</var><sub><var>i</var></sub></span></span></div><div data-g="fixed0"></div></div>
+      <div class="op">+</div>
+      <div class="gp"><div class="name"><svg><use href="#g90"/></svg><span><span class="m"><var>B</var> − <var>b̂</var><sub><var>j</var></sub></span></span></div><div data-g="fixed90"></div></div>
+      <div class="op">→</div>
+      <div class="gp"><div class="name"><span><span class="m"><var>P</var></span><small>합의 절반</small></span></div><div data-g="map"></div></div>
+    </div>
+    <p class="col">오프셋을 뺀 두 스캔이 모두 마스크와 같습니다. <span class="m"><var>β</var></span> = 0이고 잡음이 없을 때의 식 (11) 그대로입니다. 이 마스크의 중앙값은 0이므로, <span class="m"><var>P</var></span>의 중앙값을 0으로 맞춰도 여기서는 달라지는 것이 없습니다.</p>
+  </div>
+
+  <div class="try">
+    <h3>시뮬레이션한 전체 지도에서 확인</h3>
+    <figure>
+      <div class="maps">
+        <div class="panel"><div class="name"><svg><use href="#g0"/></svg><span><span class="m"><var>A</var> − <var>â</var><sub><var>i</var></sub></span><small>오프셋을 뺀 0° 스캔</small></span></div><canvas class="map" id="m-fa"></canvas></div>
+        <div class="op">+</div>
+        <div class="panel"><div class="name"><svg><use href="#g90"/></svg><span><span class="m"><var>B</var> − <var>b̂</var><sub><var>j</var></sub></span><small>오프셋을 뺀 90° 스캔</small></span></div><canvas class="map" id="m-fb"></canvas></div>
+        <div class="op">→</div>
+        <div class="panel"><div class="name"><span>쌍의 지도 <span class="m"><var>P</var></span><small>합의 절반, 중앙값 0</small></span></div><canvas class="map" id="m-pair"></canvas></div>
+        <div class="rule"></div>
+        <div class="panel"><div class="name"><span>마스크 <span class="m"><var>m</var></span><small>비교용</small></span></div><canvas class="map" id="m-true2"></canvas></div>
+      </div>
+      <p class="reads-title">마스크와의 차이: 둘 다 중앙값을 0으로 맞춘 뒤의 차이의 RMS</p>
+      <div class="reads">
+        <div class="read"><b class="num" id="r-raw"></b><span>측정한 그대로의 0° 스캔</span></div>
+        <div class="read"><b class="num" id="r-med"></b><span>중앙값을 뺀 0° 스캔</span></div>
+        <div class="read"><b class="num" id="r-pair"></b><span>쌍의 지도</span></div>
+        <div class="read"><b class="num" id="r-pred"></b><span>식 (12)가 예측하는 쌍의 지도: <span class="m"><var>σ</var>/√2</span></span></div>
+      </div>
+      <figcaption>빗금 친 곳은 두 스캔 가운데 하나만 본 자리이거나, 튀는 측정값이라서 비워 둔 셀입니다(다음 절).</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section>
+  <h2 class="col">확인: 차이에서 남는 것</h2>
+  <p class="col">식 (11)의 두 스캔을 서로 뺍니다. 이것이 식 (10)의 남은 차이 <span class="m"><var>r</var></span>입니다.</p>
+  <div class="eq" id="eq-14"><div class="f"><div><var>r</var> = (<var>A</var> − <var>â</var><sub><var>i</var></sub>) − (<var>B</var> − <var>b̂</var><sub><var>j</var></sub>) = <var>ε</var><sub><var>A</var></sub> − <var>ε</var><sub><var>B</var></sub></div></div><div class="no">(14)</div></div>
+  <p class="col">모델이 맞다면 남은 차이는 잡음뿐이고, 표준편차는 <span class="m"><var>σ</var>√2</span>입니다. 쓰임새가 셋 있습니다.</p>
+  <p class="col"><b>모델이 깨진 것을 보여 줍니다.</b> <span class="m"><var>r</var></span>에 마스크의 모양이 보이면 <span class="m"><var>m</var></span>이 지워지지 않은 것입니다. 지도의 위치가 맞지 않았거나, 두 방향이 같은 것을 재지 않는 것입니다. 띠가 보이면 오프셋이 덜 빠진 것입니다.</p>
+  <p class="col"><b>쌍 안에서 지도의 정밀도를 알려 줍니다.</b> 식 (12)에 따라 <span class="m"><var>P</var></span>의 오차는 ½(<span class="m"><var>ε</var><sub><var>A</var></sub> + <var>ε</var><sub><var>B</var></sub></span>)입니다. 식 (14)에 따라 <span class="m"><var>r</var></span>은 <span class="m"><var>ε</var><sub><var>A</var></sub> − <var>ε</var><sub><var>B</var></sub></span>입니다. 둘 다 크기가 같은 두 잡음으로 이루어져 있으므로</p>
+  <div class="eq" id="eq-15"><div class="f"><div>SD[<var>P</var>] = ½ SD[<var>r</var>]</div></div><div class="no">(15)</div></div>
+  <p class="col">입니다. 기준이 되는 지도가 없어도 됩니다. 지금 SD[<span class="m"><var>r</var></span>] = <b class="num" id="r-left"></b>이므로 쌍의 지도는 마스크와 <b class="num" id="n-half"></b>만큼 달라야 합니다. 마스크와 직접 비교한 값은 <b class="num" id="n-pair"></b>입니다. (SD[<span class="m"><var>r</var></span>]은 |<span class="m"><var>r</var></span>|의 중앙값에 1.4826을 곱한 값으로 구합니다. 튀는 셀이 이 값을 키우지 못하게 하기 위해서입니다.)</p>
+  <p class="col"><b>튀는 측정값을 찾아냅니다.</b> <span class="m"><var>g</var></span>만큼 벗어난 측정값이 있는 셀에서는 <span class="m"><var>r</var> = ±<var>g</var></span>에 잡음이 더해집니다. |<span class="m"><var>r</var></span>|이 4 SD[<span class="m"><var>r</var></span>]보다 큰 셀을 튀는 셀로 봅니다. 정규분포 잡음만으로 그렇게 되는 셀은 0.006&nbsp;%입니다. 그런 셀에서 <span class="m"><var>P</var></span>는 <span class="m"><var>g</var></span>/2만큼 틀리는데, <span class="m"><var>r</var></span>이 알려 주는 것은 두 스캔이 서로 다르다는 것뿐이고 어느 쪽이 틀렸는지는 아닙니다. 그래서 그 셀은 쌍의 지도에서 비워 둡니다. 지금은 전체 셀의 <b class="num" id="r-bad"></b>입니다.</p>
+
+  <div class="try">
+    <h3>시뮬레이션한 전체 지도에서 확인</h3>
+    <div class="side">
+      <div class="panel"><div class="name"><span><span class="m"><var>r</var> = (<var>A</var> − <var>â</var><sub><var>i</var></sub>) − (<var>B</var> − <var>b̂</var><sub><var>j</var></sub>)</span></span></div><canvas class="map" id="m-left"></canvas></div>
+      <div>
+        <p>마스크도 띠도 보이지 않습니다. 여기서는 모델이 맞습니다. 따로 떨어져 있는, 색이 강한 셀이 튀는 측정값입니다.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2 class="col">1단계. 위치 맞추기: 맞는 위치에서 가장 적게 남는 이유</h2>
+  <p class="col">90° 지도를 <span class="m"><var>δ</var> = (<var>δ</var><sub><var>x</var></sub>, <var>δ</var><sub><var>y</var></sub>)</span>만큼 틀리게 놓았다고 합시다. 그러면 <span class="m">(<var>x</var>, <var>y</var>)</span>에 놓인 측정값은 마스크의 <span class="m">(<var>x</var> + <var>δ</var><sub><var>x</var></sub>, <var>y</var> + <var>δ</var><sub><var>y</var></sub>)</span> 자리의 것이고, 식 (5)는 이렇게 바뀝니다.</p>
+  <div class="eq" id="eq-16"><div class="f"><div><var>D</var><sub><var>δ</var></sub> = [<var>m</var>(<var>x</var>, <var>y</var>) − <var>m</var>(<var>x</var> + <var>δ</var><sub><var>x</var></sub>, <var>y</var> + <var>δ</var><sub><var>y</var></sub>)] + <var>a</var><sub><var>i</var></sub> − <var>b</var><sub><var>j</var></sub> + <var>ε</var><sub><var>A</var></sub> − <var>ε</var><sub><var>B</var></sub></div></div><div class="no">(16)</div></div>
+  <p class="col">마스크가 더 이상 지워지지 않습니다. 대괄호 안은 거리 <span class="m"><var>δ</var></span>만큼 옮겨 갔을 때의 마스크의 변화입니다. 3단계는 이 가운데 0° stripe를 따라 일정한 부분과 90° stripe를 따라 일정한 부분을 없앱니다. 그러고도 남는 부분을 <span class="m"><var>w</var><sub><var>δ</var></sub>(<var>x</var>, <var>y</var>)</span>라고 하겠습니다. 이것은 남은 차이에 그대로 들어갑니다. 마스크와 잡음은 독립이므로 분산은 더해집니다.</p>
+  <div class="eq" id="eq-17"><div class="f"><div>Var[<var>r</var><sub><var>δ</var></sub>] = 2<var>σ</var><sup>2</sup> + Var[<var>w</var><sub><var>δ</var></sub>] ≥ 2<var>σ</var><sup>2</sup></div></div><div class="no">(17)</div></div>
+  <p class="col"><span class="m"><var>δ</var></span> = 0이면 대괄호 안이 0이고 <span class="m"><var>w</var><sub><var>δ</var></sub></span> = 0이므로, 남은 차이의 분산은 가능한 가장 작은 값 <span class="m">2<var>σ</var><sup>2</sup></span>이 됩니다. 다른 <span class="m"><var>δ</var></span>에서는 분산이 더 큽니다. 마스크가 아주 매끄러워서 거리 <span class="m"><var>δ</var></span>만큼의 변화가 모든 stripe를 따라 똑같은 경우만 예외입니다. 그러므로 남은 차이가 가장 작은 위치가 맞는 위치입니다. 찾는 방법은 이렇습니다. 90° 지도를 여러 위치에 하나씩 놓아 보고, 2단계와 3단계를 한 다음, 남은 차이의 크기를 재서, 가장 작은 위치를 고릅니다.</p>
+  <p class="col"><span class="m"><var>δ</var></span>가 작으면 대괄호 안은 대략 <span class="m"><var>δ</var><sub><var>x</var></sub></span> 곱하기 마스크의 <span class="m"><var>x</var></span> 방향 기울기에 <span class="m"><var>δ</var><sub><var>y</var></sub></span> 곱하기 <span class="m"><var>y</var></span> 방향 기울기를 더한 것이므로, 늘어나는 분산은 <span class="m"><var>δ</var><sup>2</sup></span>에 비례합니다. 여기서 두 가지가 나옵니다. 최솟값 부근은 포물선이므로, 가장 낮은 값들로부터 셀보다 작은 단위까지 위치를 구할 수 있습니다. 그리고 국소적인 변화가 작은 마스크에서는 최솟값이 얕아서 잡음에 밀릴 수 있습니다. 다만 그런 마스크에서는 대괄호 안이 작으므로, 조금 틀리게 놓아도 해가 작습니다.</p>
+
+  <div class="try">
+    <h3>시뮬레이션한 전체 지도에서 확인</h3>
+    <div class="side narrow">
+      <div class="panel small"><div class="name"><span>놓아 본 <span class="m"><var>δ</var></span>마다의 SD[<span class="m"><var>r</var><sub><var>δ</var></sub></span>]<small>고리가 가장 작은 곳</small></span></div><div class="frame"><canvas class="map" id="m-surf"></canvas><div class="ring" id="m-ring"></div></div></div>
+      <div>
+        <p id="lu-cap"></p>
+        <p>시뮬레이션은 지도를 셀 단위로만 옮깁니다. 위치를 찾을 때는 속도를 위해 중앙값 대신 평균으로 stripe를 없앱니다. 위치들의 순서만 가리면 되기 때문입니다.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2 class="col">입력: 원본, 중앙값을 뺀 지도, 중앙값으로 나눈 지도</h2>
+  <p class="col"><b>중앙값을 뺀 지도는 똑같은 결과를 줍니다.</b> 중앙값 빼기는 <span class="m"><var>A</var></span>를 <span class="m"><var>A</var>′ = <var>A</var> − <var>c</var><sub><var>i</var></sub></span>로 바꿉니다. 여기서 <span class="m"><var>c</var><sub><var>i</var></sub> = med<sub><var>i</var></sub>[<var>A</var>]</span>입니다. <span class="m"><var>B</var></span>는 <span class="m"><var>B</var>′ = <var>B</var> − <var>e</var><sub><var>j</var></sub></span>가 되고 <span class="m"><var>e</var><sub><var>j</var></sub> = med<sub><var>j</var></sub>[<var>B</var>]</span>입니다. 둘의 차이는 <span class="m"><var>D</var>′ = <var>D</var> − <var>c</var><sub><var>i</var></sub> + <var>e</var><sub><var>j</var></sub></span>입니다. 원본 지도에서 구한 오프셋을 <span class="m"><var>â</var><sub><var>i</var></sub></span>, <span class="m"><var>b̂</var><sub><var>j</var></sub></span>, 그때 남은 차이를 <span class="m"><var>r</var></span>이라고 합시다. 그러면 <span class="m"><var>â</var>′<sub><var>i</var></sub> = <var>â</var><sub><var>i</var></sub> − <var>c</var><sub><var>i</var></sub></span>와 <span class="m"><var>b̂</var>′<sub><var>j</var></sub> = <var>b̂</var><sub><var>j</var></sub> − <var>e</var><sub><var>j</var></sub></span>는 중앙값을 뺀 지도에 대해 같은 <span class="m"><var>r</var></span>을 남깁니다.</p>
+  <div class="eq" id="eq-18"><div class="f"><div><var>D</var>′ − <var>â</var>′<sub><var>i</var></sub> + <var>b̂</var>′<sub><var>j</var></sub> = (<var>D</var> − <var>c</var><sub><var>i</var></sub> + <var>e</var><sub><var>j</var></sub>) − (<var>â</var><sub><var>i</var></sub> − <var>c</var><sub><var>i</var></sub>) + (<var>b̂</var><sub><var>j</var></sub> − <var>e</var><sub><var>j</var></sub>) = <var>r</var></div></div><div class="no">(18)</div></div>
+  <p class="col">따라서 이 값들은 같은 종료 조건을 만족하고, 중앙값을 뺀 지도에서 구해지는 오프셋입니다. 오프셋을 뺀 스캔도 같습니다. <span class="m"><var>A</var>′ − <var>â</var>′<sub><var>i</var></sub> = <var>A</var> − <var>c</var><sub><var>i</var></sub> − <var>â</var><sub><var>i</var></sub> + <var>c</var><sub><var>i</var></sub> = <var>A</var> − <var>â</var><sub><var>i</var></sub></span>이기 때문입니다. 그러므로 쌍의 지도도 같습니다. 이 절차 앞에 중앙값 빼기를 해 두는 것은 도움도 해도 되지 않습니다. 시뮬레이션에서 두 입력으로 만든 쌍의 지도는 <b class="num" id="n-same"></b>만큼 다릅니다. 되풀이가 조금 다른 지점에서 멈추기 때문입니다.</p>
+  <p class="col"><b>중앙값으로 나눈 지도.</b> 장비의 오차가 stripe마다의 게인이라면, 곧 <span class="m"><var>A</var> = <var>g</var><sub><var>i</var></sub> <var>m</var></span>이라면 <span class="m">log <var>A</var> = log <var>m</var> + log <var>g</var><sub><var>i</var></sub></span>입니다. 이것은 로그에 대한 식 (1)입니다. <span class="m">log <var>A</var></span>와 <span class="m">log <var>B</var></span>에 절차를 적용하고 마지막에 지수를 취합니다. 변동이 CD의 몇 퍼센트 수준이면 <span class="m">log(1 + <var>u</var>) ≈ <var>u</var></span>이므로 두 형태는 1차까지 일치합니다.</p>
+</section>
+
+<section>
+  <h2 class="col">세 쌍: 참값 지도와 반복성</h2>
+  <p class="col">쌍마다 1단계부터 4단계까지 따로 풉니다. 쌍 <span class="m"><var>k</var></span>의 지도(중앙값 0)를 <span class="m"><var>P</var><sup>(<var>k</var>)</sup></span>로 씁니다. 식 (13)에 따라</p>
+  <div class="eq" id="eq-19"><div class="f"><div><var>P</var><sup>(<var>k</var>)</sup> = <var>m</var><sub>0</sub> + <var>e</var><sub><var>k</var></sub>,<span class="gap"></span><var>k</var> = 1, 2, 3</div><div><var>m</var><sub>0</sub> = <var>m</var> − med[<var>m</var>],<span class="gap"></span><var>e</var><sub><var>k</var></sub> = ½(<var>ε</var><sub><var>A</var></sub><sup>(<var>k</var>)</sup> + <var>ε</var><sub><var>B</var></sub><sup>(<var>k</var>)</sup>)</div></div><div class="no">(19)</div></div>
+  <p class="col">입니다. 오차 <span class="m"><var>e</var><sub><var>k</var></sub></span>는 각각 표준편차가 <span class="m"><var>s</var> = <var>σ</var>/√2</span>입니다. 세 오차는 서로 독립입니다. 두 쌍에 함께 쓰인 스캔이 없기 때문입니다. 한 스캔이 두 쌍에 쓰였다면 두 지도가 그 스캔의 잡음을 절반씩 함께 갖게 되고, 두 지도 사이의 산포는 실제보다 작게 나옵니다.</p>
+  <p class="col"><b>변동의 참값 지도</b>는 세 지도의 평균입니다.</p>
+  <div class="eq" id="eq-20"><div class="f"><div><var>P̄</var> = ⅓(<var>P</var><sup>(1)</sup> + <var>P</var><sup>(2)</sup> + <var>P</var><sup>(3)</sup>) = <var>m</var><sub>0</sub> + <var>ē</var>,<span class="gap"></span>SD[<var>ē</var>] = <var>s</var>/√3 = <var>σ</var>/√6</div></div><div class="no">(20)</div></div>
+  <figure>
+    <div class="maps">
+      <div class="panel"><div class="name"><span><span class="m"><var>P</var><sup>(1)</sup></span><small>0° 스캔 1과 90° 스캔 1</small></span></div><canvas class="map" id="p-1"></canvas></div>
+      <div class="panel"><div class="name"><span><span class="m"><var>P</var><sup>(2)</sup></span><small>0° 스캔 2와 90° 스캔 2</small></span></div><canvas class="map" id="p-2"></canvas></div>
+      <div class="panel"><div class="name"><span><span class="m"><var>P</var><sup>(3)</sup></span><small>0° 스캔 3과 90° 스캔 3</small></span></div><canvas class="map" id="p-3"></canvas></div>
+      <div class="op">→</div>
+      <div class="panel"><div class="name"><span>참값 지도 <span class="m"><var>P̄</var></span><small>세 지도의 평균</small></span></div><canvas class="map" id="p-mean"></canvas></div>
+      <div class="rule"></div>
+      <div class="panel"><div class="name"><span>마스크 <span class="m"><var>m</var></span><small>비교용</small></span></div><canvas class="map" id="p-true"></canvas></div>
+    </div>
+    <figcaption id="p-cap"></figcaption>
+  </figure>
+  <p class="col"><b>반복성</b>은 세 지도의 산포입니다. 셀마다</p>
+  <div class="eq" id="eq-21"><div class="f"><div><var>s</var>(<var>x</var>, <var>y</var>)<sup>2</sup> = ½ Σ<sub><var>k</var></sub> (<var>P</var><sup>(<var>k</var>)</sup> − <var>P̄</var>)<sup>2</sup></div></div><div class="no">(21)</div></div>
+  <p class="col">입니다. ½인 이유는 값 셋에서 자유도가 3 − 1 = 2이기 때문입니다. 값이 셋뿐이면 셀 하나의 산포는 매우 불확실하므로 셀들에 걸쳐 묶습니다. 정규분포 오차라면 <span class="m"><var>s</var>(<var>x</var>, <var>y</var>)<sup>2</sup> / <var>s</var><sup>2</sup></span>은 자유도 2인 카이제곱 분포를 2로 나눈 것을 따르고, 그 중앙값은 ln 2입니다. 따라서</p>
+  <div class="eq" id="eq-22"><div class="f"><div><var>s</var> ≈ med[<var>s</var>(<var>x</var>, <var>y</var>)] / √(ln 2) = med[<var>s</var>(<var>x</var>, <var>y</var>)] / 0.833</div></div><div class="no">(22)</div></div>
+  <p class="col">입니다. 여기서 중앙값은 셀들에 대한 것입니다. 중앙값을 쓰는 것은 유별난 셀 몇 개가 이 값을 좌우하지 못하게 하기 위해서입니다.</p>
+  <figure>
+    <div class="maps">
+      <div class="panel"><div class="name"><span><span class="m"><var>P</var><sup>(1)</sup> − <var>P̄</var></span></span></div><canvas class="map" id="q-1"></canvas></div>
+      <div class="panel"><div class="name"><span><span class="m"><var>P</var><sup>(2)</sup> − <var>P̄</var></span></span></div><canvas class="map" id="q-2"></canvas></div>
+      <div class="panel"><div class="name"><span><span class="m"><var>P</var><sup>(3)</sup> − <var>P̄</var></span></span></div><canvas class="map" id="q-3"></canvas></div>
+    </div>
+    <div class="scale" id="scale-dev"></div>
+    <div class="reads" style="margin-top:26px">
+      <div class="read"><b class="num" id="r-rep"></b><span>쌍 하나로 만든 지도의 반복성: 식 (22)의 <span class="m"><var>s</var></span></span></div>
+      <div class="read"><b class="num" id="r-rep3"></b><span>참값 지도의 반복성: 식 (20)의 <span class="m"><var>s</var>/√3</span></span></div>
+      <div class="read"><b class="num" id="r-act"></b><span>참값 지도와 마스크의 실제 차이. 시뮬레이션에서만 알 수 있는 값</span></div>
+      <div class="read"><b class="num" id="r-pred3"></b><span>넣은 잡음으로 예측한 값: <span class="m"><var>σ</var>/√6</span></span></div>
+    </div>
+  </figure>
+  <p class="col"><b>같은 정밀도를 두 가지로 추정합니다.</b> 식 (15)는 쌍의 지도의 정밀도를 쌍 안에서 구합니다. 지금은 <b class="num" id="n-in"></b>입니다. 식 (22)는 그것을 쌍과 쌍 사이의 차이에서 구합니다. 지금은 <b class="num" id="n-between"></b>입니다. 둘째 값이 뚜렷하게 더 크다면, 측정값의 잡음이 아닌 무엇인가가 쌍마다 달라지고 있는 것입니다. 예를 들면 위치 맞추기, 또는 스캔마다 달라지는 stripe 방향의 장비 오차입니다.</p>
+  <ul class="plain">
+    <li>세 지도를 비교하기 전에, 1단계와 같은 방법으로(stripe 없애기는 빼고) 세 지도의 위치를 서로 맞춥니다. Var[<span class="m"><var>P</var><sup>(1)</sup> − <var>P</var><sup>(<var>k</var>)</sup></span>]가 가장 작은 위치입니다.</li>
+    <li>어느 셀에서 한 지도가 세 지도의 중앙값에서 4<span class="m"><var>s</var></span>보다 멀리 떨어져 있으면, 그 셀의 평균에서 그 지도를 뺍니다. 한 쌍에서 비워 둔 셀은 나머지 두 쌍이 채웁니다.</li>
+    <li>어느 0° 스캔을 어느 90° 스캔과 짝지을지는 정하기 나름입니다. 측정 시각이 가장 가까운 둘을 짝짓는 것이 자연스럽습니다.</li>
+  </ul>
+</section>
+
+<section>
+  <h2 class="col">잔차 지도</h2>
+  <p class="col">한 스캔의 잔차는 원본 스캔에서 참값 지도를 뺀 것입니다. 식 (1)와 식 (20)을 쓰면</p>
+  <div class="eq" id="eq-23"><div class="f"><div><var>R</var><sub><var>A</var></sub> = <var>A</var> − <var>P̄</var> = <var>a</var><sub><var>i</var></sub> + med[<var>m</var>] + <var>ε</var><sub><var>A</var></sub> − <var>ē</var></div></div><div class="no">(23)</div></div>
+  <p class="col">입니다. 마스크의 모양은 지워집니다. 남는 것은 stripe마다의 오프셋 <span class="m"><var>a</var><sub><var>i</var></sub></span>, 상수 med[<span class="m"><var>m</var></span>], 그리고 크기가 <span class="m"><var>σ</var></span>쯤인 잡음입니다.</p>
+  <figure>
+    <div class="maps">
+      <div class="panel"><div class="name"><svg><use href="#g0"/></svg><span><span class="m"><var>R</var><sub><var>A</var></sub> = <var>A</var> − <var>P̄</var></span><small>0° 스캔 1의 잔차</small></span></div><canvas class="map" id="s-0"></canvas></div>
+      <div class="panel"><div class="name"><svg><use href="#g90"/></svg><span><span class="m"><var>R</var><sub><var>B</var></sub> = <var>B</var> − <var>P̄</var></span><small>90° 스캔 1의 잔차</small></span></div><canvas class="map" id="s-90"></canvas></div>
+    </div>
+  </figure>
+  <p class="col"><b>여섯 스캔의 오프셋이 같은 기준 위에 놓입니다.</b> med[<span class="m"><var>m</var></span>]은 수 하나이고 모든 스캔에 같습니다. 여섯 스캔을 모두 같은 <span class="m"><var>P̄</var></span>와 비교하기 때문입니다. 그래서 잔차를 stripe 안에서 중앙값으로 읽으면 그 stripe의 오프셋이 나오고, 모르는 것은 여섯 스캔에 공통인 상수 하나뿐입니다. 스캔과 스캔 사이의 차이는 실제 차이입니다. 3단계의 <span class="m"><var>â</var><sub><var>i</var></sub></span>, <span class="m"><var>b̂</var><sub><var>j</var></sub></span>는 그렇지 않습니다. 쌍마다 다른 <span class="m"><var>β</var></span>가 들어 있어서 쌍끼리 비교할 수 없습니다. 시뮬레이션에서 여섯 잔차의 stripe 중앙값은, 공통 상수 하나를 뺀 뒤, 넣은 오프셋과 <b class="num" id="n-res"></b>만큼 다릅니다.</p>
+  <p class="col"><b>원본 스캔을 씁니다.</b> 중앙값을 뺀 스캔의 잔차는 식 (4)에 따라 <span class="m">−<var>M</var><sub><var>i</var></sub></span> + med[<span class="m"><var>m</var></span>]에 잡음이 더해진 것입니다. 장비가 더한 것이 아니라 마스크의 stripe 중앙값입니다.</p>
+  <p class="col"><b>stripe 안에서</b> 잔차는, 모델이 맞다면 잡음입니다. stripe를 따라가는 경향이 있고 그것이 stripe마다 다르다면, 식 (1)에 들어 있지 않은 장비 오차이고, 잔차가 그것을 바로 보여 줍니다.</p>
+  <p class="col"><b>장비 파라미터에 맞추기.</b> 스캔 <span class="m"><var>s</var></span>의 stripe <span class="m"><var>i</var></span>에서 구한 잔차의 중앙값을 <span class="m"><var>ρ</var><sub><var>i</var></sub><sup>(<var>s</var>)</sup></span>, 그 stripe에 기록된 파라미터(예를 들면 시각, 스캔 방향, 포커스, 도즈, 스테이지 위치)를 <span class="m"><var>q</var><sub>1</sub></span>, <span class="m"><var>q</var><sub>2</sub></span>, …라고 하면</p>
+  <div class="eq" id="eq-24"><div class="f"><div><var>ρ</var><sub><var>i</var></sub><sup>(<var>s</var>)</sup> = <var>c</var><sub>0</sub> + <var>c</var><sub>1</sub> <var>q</var><sub>1</sub>(<var>i</var>, <var>s</var>) + <var>c</var><sub>2</sub> <var>q</var><sub>2</sub>(<var>i</var>, <var>s</var>) + … + <var>u</var><sub><var>i</var></sub><sup>(<var>s</var>)</sup></div></div><div class="no">(24)</div></div>
+  <p class="col">입니다. 여섯 스캔의 모든 stripe에 대한 최소제곱으로 계수를 구합니다. <span class="m"><var>c</var><sub>0</sub></span>가 med[<span class="m"><var>m</var></span>]을 흡수하고, <span class="m"><var>u</var></span>는 파라미터로 설명되지 않는 부분입니다. 90° 짝이 없는 이후의 스캔에서는 예측한 <span class="m"><var>ρ</var><sub><var>i</var></sub></span>를 stripe마다 뺍니다. 남는 것은 <span class="m"><var>m</var></span> − med[<span class="m"><var>m</var></span>], 잡음, 그리고 stripe 모양으로 남는 <span class="m"><var>u</var><sub><var>i</var></sub></span>입니다. 맞춤은 두 쌍으로 맞추고 세 번째 쌍을 예측해서 시험합니다. header에 어떤 파라미터가 들어 있는지는 아직 모릅니다.</p>
+</section>
+
+<section>
+  <h2 class="col">한 쌍으로는 볼 수 없는 것</h2>
+  <p class="col"><b>지도 전체의 높이.</b> 식 (6) 때문입니다. 구할 수 있는 것은 변동뿐입니다.</p>
+  <p class="col"><b>모든 stripe에서 같은 모양으로 되풀이되는 오차.</b> 장비가 모든 stripe에, stripe를 따라간 위치의 함수로 같은 곡선 <span class="m"><var>f</var></span>를 더한다고 합시다. 0° stripe에서는 그 위치가 <span class="m"><var>y</var></span>이고 90° stripe에서는 <span class="m"><var>x</var></span>입니다.</p>
+  <div class="eq" id="eq-25"><div class="f"><div><var>A</var> = <var>m</var> + <var>a</var><sub><var>i</var></sub> + <var>f</var>(<var>y</var>) + <var>ε</var><sub><var>A</var></sub></div><div><var>B</var> = <var>m</var> + <var>b</var><sub><var>j</var></sub> + <var>f</var>(<var>x</var>) + <var>ε</var><sub><var>B</var></sub></div></div><div class="no">(25)</div></div>
+  <div class="eq" id="eq-26"><div class="f"><div><var>D</var> = [<var>a</var><sub><var>i</var></sub> − <var>f</var>(<var>x</var>)] − [<var>b</var><sub><var>j</var></sub> − <var>f</var>(<var>y</var>)] + <var>ε</var><sub><var>A</var></sub> − <var>ε</var><sub><var>B</var></sub></div></div><div class="no">(26)</div></div>
+  <p class="col"><span class="m"><var>f</var></span>가 stripe 하나의 폭 안에서 거의 변하지 않는다면, <span class="m"><var>f</var>(<var>x</var>)</span>는 0° stripe 안에서 거의 상수이고 <span class="m"><var>f</var>(<var>y</var>)</span>는 90° stripe 안에서 거의 상수입니다. 그러면 3단계는 이것들을 오프셋의 일부로 받아들입니다. <span class="m"><var>â</var><sub><var>i</var></sub> ≈ <var>a</var><sub><var>i</var></sub> − <var>f</var>(<var>x</var>) − <var>β</var></span>이고 <span class="m"><var>b̂</var><sub><var>j</var></sub> ≈ <var>b</var><sub><var>j</var></sub> − <var>f</var>(<var>y</var>) − <var>β</var></span>입니다. 오프셋을 뺀 스캔은</p>
+  <div class="eq" id="eq-27"><div class="f"><div><var>A</var> − <var>â</var><sub><var>i</var></sub> ≈ <var>m</var> + <var>f</var>(<var>x</var>) + <var>f</var>(<var>y</var>) + <var>β</var> ≈ <var>B</var> − <var>b̂</var><sub><var>j</var></sub></div></div><div class="no">(27)</div></div>
+  <p class="col">가 됩니다. 둘이 서로 일치하므로 남은 차이에는 아무것도 보이지 않는데, 지도는 <span class="m"><var>f</var>(<var>x</var>) + <var>f</var>(<var>y</var>)</span>만큼 틀립니다. 모든 stripe의 양 끝이 가운데보다 0.8 높게 읽히는 경우를 시험해 보니, 쌍의 지도와 마스크의 차이는 0.21에서 0.38로 커졌고 SD[<span class="m"><var>r</var></span>]은 0.43에서 0.44가 되었을 뿐입니다.</p>
+  <p class="col">다른 스캔이 있으면 <span class="m"><var>f</var></span>를 볼 수 있습니다. 그 스캔과 0° 스캔의 차이에서 <span class="m"><var>m</var></span>은 지워지고 <span class="m"><var>f</var></span>는 지워지지 않기 때문입니다. 180° 스캔은 <span class="m"><var>f</var></span>를 stripe 방향으로 뒤집어서 읽으므로, <span class="m"><var>f</var></span> 가운데 stripe의 가운데에 대해 대칭이 아닌 부분이 드러납니다. stripe 방향으로 거리 <span class="m"><var>d</var></span>만큼 옮겨서 찍은 스캔은 <span class="m"><var>f</var></span>를 옮겨서 읽으므로 <span class="m"><var>f</var>(<var>y</var>) − <var>f</var>(<var>y</var> − <var>d</var>)</span>, 곧 거리 <span class="m"><var>d</var></span>만큼 가는 동안 <span class="m"><var>f</var></span>가 얼마나 변하는지가 드러납니다.</p>
+  <p class="col"><b>0°와 90°의 실제 차이.</b> 측정 방법이 홀의 두 방향에 다르게 반응한다면, 두 스캔은 서로 다른 두 마스크 <span class="m"><var>m</var><sub><var>A</var></sub></span>와 <span class="m"><var>m</var><sub><var>B</var></sub></span>를 봅니다. 그러면 <span class="m"><var>D</var></span>에 <span class="m"><var>m</var><sub><var>A</var></sub> − <var>m</var><sub><var>B</var></sub></span>가 들어갑니다. 그 가운데 stripe를 따라 일정하지 않은 부분은 <span class="m"><var>r</var></span>에 남아서, 위치를 맞춘 뒤에도 마스크의 무늬로 보입니다. 이때 <span class="m"><var>P</var></span>는 두 시점의 평균입니다.</p>
+</section>
+
+<section>
+  <h2 class="col">실제 지도에 적용하려면 필요한 것</h2>
+  <ul class="plain">
+    <li>여섯 스캔과 CD 방법 각각에 대해, 측정한 그대로의 지도와, bin마다 그 bin이 속한 stripe의 번호.</li>
+    <li>90° 지도를 0° 지도 위에 어떻게 돌려서 놓았는지. 돌린 방향과, header에서 가져온 위치입니다.</li>
+    <li>홀 배열이 스캔 영역을 가득 채우는지. 모든 0° stripe가 90° stripe 가운데 어느 것과는 겹쳐야 그 오프셋을 구할 수 있습니다.</li>
+  </ul>
+</section>
+
+</main>
+<div id="tip" role="status"></div>
+
+<script id="core">
+/* One 0° scan and one 90° scan into one map: the simulated scans and the steps of the method. */
+const Pairs = (() => {
+  "use strict";
+
+  function rng(seed) {
+    let a = seed | 0;
+    return function () {
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function gauss(r) {
+    let u = 0;
+    while (u === 0) u = r();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * r());
+  }
+  /* Median of the finite values in a list. */
+  function median(values) {
+    const all = new Float64Array(values.length);
+    let n = 0;
+    for (let i = 0; i < values.length; i++) if (Number.isFinite(values[i])) all[n++] = values[i];
+    if (!n) return NaN;
+    const a = all.subarray(0, n).sort();
+    return n % 2 ? a[(n - 1) / 2] : 0.5 * (a[n / 2 - 1] + a[n / 2]);
+  }
+  function mean(values) {
+    let s = 0, n = 0;
+    for (let i = 0; i < values.length; i++) if (Number.isFinite(values[i])) { s += values[i]; n++; }
+    return n ? s / n : NaN;
+  }
+  /* Typical size of the values around their median: 1.4826 x the median distance from it. */
+  function typical(values) {
+    const m = median(values), d = new Float64Array(values.length);
+    for (let i = 0; i < values.length; i++) d[i] = Math.abs(values[i] - m);
+    return 1.4826 * median(d);
+  }
+  /* RMS of (a - b) after taking away the median of that difference: maps are compared in shape, not in height. */
+  function apart(a, b) {
+    const d = new Float64Array(a.length);
+    for (let i = 0; i < a.length; i++) d[i] = a[i] - b[i];
+    const m = median(d);
+    let s = 0, n = 0;
+    for (let i = 0; i < d.length; i++) if (Number.isFinite(d[i])) { s += (d[i] - m) * (d[i] - m); n++; }
+    return n ? Math.sqrt(s / n) : NaN;
+  }
+  function centred(values) {
+    const m = median(values), out = new Float64Array(values.length);
+    for (let i = 0; i < values.length; i++) out[i] = values[i] - m;
+    return out;
+  }
+
+  /* The "mask": a smooth field with a tilt, a bowl, local features and fine grain.
+     Size is (N + 2 pad) squared so that shifted scans still see mask. The central N x N has mean 0 and spread 1. */
+  function makeTruth(N, pad, seed) {
+    const r = rng(seed), M = N + 2 * pad, t = new Float64Array(M * M);
+    const ang = r() * 2 * Math.PI, tilt = 0.9 + 0.5 * r();
+    const bowl = (r() < 0.5 ? -1 : 1) * (0.7 + 0.5 * r());
+    const blobs = [];
+    for (let i = 0; i < 9; i++) {
+      blobs.push({ x: r() * M, y: r() * M, s: 4 + r() * 11, a: (r() < 0.5 ? -1 : 1) * (0.7 + 0.8 * r()) });
+    }
+    const grain = new Float64Array(M * M);
+    for (let i = 0; i < M * M; i++) grain[i] = gauss(r);
+    for (let y = 0; y < M; y++) {
+      for (let x = 0; x < M; x++) {
+        const u = (x - M / 2) / (N / 2), v = (y - M / 2) / (N / 2);
+        let z = tilt * (Math.cos(ang) * u + Math.sin(ang) * v) + bowl * (u * u + v * v - 0.6);
+        for (const b of blobs) {
+          const dx = x - b.x, dy = y - b.y;
+          z += b.a * Math.exp(-(dx * dx + dy * dy) / (2 * b.s * b.s));
+        }
+        let g = 0, n = 0;
+        for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+          const xx = x + i, yy = y + j;
+          if (xx >= 0 && yy >= 0 && xx < M && yy < M) { g += grain[yy * M + xx]; n++; }
+        }
+        t[y * M + x] = z + 0.45 * g / n;
+      }
+    }
+    const centre = [];
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) centre.push(t[(y + pad) * M + x + pad]);
+    const m = mean(centre);
+    let s = 0;
+    for (const v of centre) s += (v - m) * (v - m);
+    s = Math.sqrt(s / centre.length);
+    for (let i = 0; i < M * M; i++) t[i] = (t[i] - m) / s;
+    return { N, pad, M, data: t };
+  }
+  /* The mask as a scan placed at `shift` would see it without any error. */
+  function truthAt(truth, shift) {
+    const { N, pad, M, data } = truth, out = new Float64Array(N * N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) out[y * N + x] = data[(y + shift[1] + pad) * M + x + shift[0] + pad];
+    return out;
+  }
+
+  /* One scan. orient 0: stripes run top to bottom, stripe number grows with x. orient 90 (already turned back):
+     stripes run left to right, stripe number grows with y. Cell (u, v) of the scan looks at mask cell
+     (u + shift[0], v + shift[1]). Every stripe gets its own offset. `curve` adds one and the same curve along every stripe. */
+  function makeScan(truth, o) {
+    const { N, pad, M, data } = truth, W = o.W, r = rng(o.seed), nS = Math.ceil(N / W);
+    const offset = new Float64Array(nS);
+    for (let s = 0; s < nS; s++) offset[s] = o.offsets * gauss(r);
+    const values = new Float64Array(N * N);
+    for (let v = 0; v < N; v++) {
+      for (let u = 0; u < N; u++) {
+        const s = o.orient === 0 ? Math.floor(u / W) : Math.floor(v / W);
+        let z = data[(v + o.shift[1] + pad) * M + u + o.shift[0] + pad] + offset[s] + o.noise * gauss(r);
+        if (o.curve) { const a = (o.orient === 0 ? v : u) / (N - 1) - 0.5; z += o.curve * (4 * a * a - 1 / 3); }
+        if (o.bad > 0 && r() < o.bad) z += (r() < 0.5 ? -1 : 1) * (3 + 3 * r());
+        values[v * N + u] = z;
+      }
+    }
+    return { orient: o.orient, N, W, nStripes: nS, values, offset, shift: o.shift.slice() };
+  }
+  const stripeOf = (scan, u, v) => (scan.orient === 0 ? Math.floor(u / scan.W) : Math.floor(v / scan.W));
+
+  /* What the workstation maps do today: take each stripe's own median away. Returns a scan of the same layout. */
+  function medianSubtracted(scan) {
+    const { N, nStripes, values } = scan, out = new Float64Array(N * N), med = new Float64Array(nStripes);
+    for (let s = 0; s < nStripes; s++) {
+      const list = [];
+      for (let v = 0; v < N; v++) for (let u = 0; u < N; u++) if (stripeOf(scan, u, v) === s) list.push(values[v * N + u]);
+      med[s] = median(list);
+    }
+    for (let v = 0; v < N; v++) for (let u = 0; u < N; u++) out[v * N + u] = values[v * N + u] - med[stripeOf(scan, u, v)];
+    return Object.assign({}, scan, { values: out, medians: med });
+  }
+
+  /* A scan laid on a grid whose cell (x, y) is the scan's own cell (x + d[0], y + d[1]).
+     Gives the value and the stripe number of every grid cell; cells the scan does not reach are empty. */
+  function onGrid(scan, d) {
+    const { N } = scan, values = new Float64Array(N * N).fill(NaN), stripe = new Int16Array(N * N).fill(-1);
+    for (let y = 0; y < N; y++) {
+      const v = y + d[1];
+      if (v < 0 || v >= N) continue;
+      for (let x = 0; x < N; x++) {
+        const u = x + d[0];
+        if (u < 0 || u >= N) continue;
+        values[y * N + x] = scan.values[v * N + u];
+        stripe[y * N + x] = stripeOf(scan, u, v);
+      }
+    }
+    return { values, stripe, n: scan.nStripes };
+  }
+
+  /* Median of a map inside every stripe of a scan that was laid on the same grid with onGrid. */
+  function stripeMedians(values, g) {
+    const lists = Array.from({ length: g.n }, () => []);
+    for (let i = 0; i < values.length; i++) if (g.stripe[i] >= 0 && Number.isFinite(values[i])) lists[g.stripe[i]].push(values[i]);
+    return lists.map(median);
+  }
+
+  /* The heart of the method. a and b are two scans on one grid. Their difference holds no mask, only
+     (offset of a's stripe) - (offset of b's stripe). Take the median of the difference inside every stripe of a,
+     remove it, do the same for every stripe of b, and repeat until nothing moves. */
+  function stripeOffsets(a, b, rounds = 6) {
+    const size = a.values.length, left = new Float64Array(size);
+    for (let i = 0; i < size; i++) left[i] = a.values[i] - b.values[i];
+    const cells = g => {
+      const lists = Array.from({ length: g.n }, () => []);
+      for (let i = 0; i < size; i++) if (g.stripe[i] >= 0 && Number.isFinite(left[i])) lists[g.stripe[i]].push(i);
+      return lists.map(l => Int32Array.from(l));
+    };
+    const cellsA = cells(a), cellsB = cells(b), offA = new Float64Array(a.n), offB = new Float64Array(b.n);
+    const buf = new Float64Array(size);
+    const sweep = (lists, off, sign) => {
+      let moved = 0;
+      for (let s = 0; s < lists.length; s++) {
+        const list = lists[s];
+        if (!list.length) continue;
+        for (let k = 0; k < list.length; k++) buf[k] = left[list[k]];
+        const m = median(buf.subarray(0, list.length));
+        off[s] += sign * m;
+        for (let k = 0; k < list.length; k++) left[list[k]] -= m;
+        moved = Math.max(moved, Math.abs(m));
+      }
+      return moved;
+    };
+    const moves = [];
+    for (let round = 0; round < rounds; round++) {
+      const moved = Math.max(sweep(cellsA, offA, 1), sweep(cellsB, offB, -1));
+      moves.push(moved);
+      if (moved < 1e-9) break;
+    }
+    return { offA, offB, left, moves };
+  }
+
+  /* One pair: scan A (0°) and scan B (90°), with B's cell (x + d[0], y + d[1]) lying on A's cell (x, y).
+     Returns everything the page shows: the difference, the offsets, both corrected scans and the pair's map.
+     Cells where the two corrected scans still disagree by more than `cut` times the usual amount are left empty. */
+  function solvePair(A, B, d, cut = 4) {
+    const a = onGrid(A, [0, 0]), b = onGrid(B, d), size = a.values.length;
+    const diff = new Float64Array(size);
+    for (let i = 0; i < size; i++) diff[i] = a.values[i] - b.values[i];
+    const so = stripeOffsets(a, b), usual = typical(so.left);
+    const fixedA = new Float64Array(size), fixedB = new Float64Array(size), map = new Float64Array(size);
+    let both = 0, bad = 0;
+    for (let i = 0; i < size; i++) {
+      fixedA[i] = a.values[i] - so.offA[a.stripe[i]];
+      fixedB[i] = b.stripe[i] >= 0 ? b.values[i] - so.offB[b.stripe[i]] : NaN;
+      map[i] = NaN;
+      if (!Number.isFinite(so.left[i])) continue;
+      both++;
+      if (Math.abs(so.left[i]) > cut * usual) { bad++; continue; }
+      map[i] = 0.5 * (fixedA[i] + fixedB[i]);
+    }
+    const height = median(map);
+    for (let i = 0; i < size; i++) { map[i] -= height; fixedA[i] -= height; fixedB[i] -= height; }
+    return { d, diff, left: so.left, offA: so.offA, offB: so.offB, fixedA, fixedB, map, usual, both, bad, moves: so.moves, placedB: b };
+  }
+
+  /* Where does B lie on A? Try every whole-cell shift within `reach`. For each one subtract the two scans, take the
+     stripes out (with averages here, which is fast and good enough for a search), and see how much is left.
+     At the right shift the mask cancels and the least is left. */
+  function lineUp(A, B, reach) {
+    const N = A.N, size = 2 * reach + 1, surface = new Float64Array(size * size), left = new Float64Array(N * N);
+    const sum = new Float64Array(Math.max(A.nStripes, B.nStripes)), cnt = new Float64Array(sum.length);
+    const sA = new Int16Array(N * N), sB = new Int16Array(N * N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) sA[y * N + x] = stripeOf(A, x, y);
+    const leftover = (dx, dy) => {
+      let n = 0;
+      for (let y = 0; y < N; y++) {
+        const v = y + dy;
+        for (let x = 0; x < N; x++) {
+          const u = x + dx, i = y * N + x;
+          if (v < 0 || v >= N || u < 0 || u >= N) { left[i] = NaN; sB[i] = -1; continue; }
+          left[i] = A.values[i] - B.values[v * N + u];
+          sB[i] = stripeOf(B, u, v);
+          n++;
+        }
+      }
+      for (let round = 0; round < 2; round++) {
+        for (const stripe of [sA, sB]) {
+          sum.fill(0); cnt.fill(0);
+          for (let i = 0; i < N * N; i++) if (left[i] === left[i]) { sum[stripe[i]] += left[i]; cnt[stripe[i]]++; }
+          for (let i = 0; i < N * N; i++) if (left[i] === left[i]) left[i] -= sum[stripe[i]] / cnt[stripe[i]];
+        }
+      }
+      return n;
+    };
+    leftover(0, 0);
+    const cap = 3 * typical(left), cap2 = cap * cap;
+    let best = Infinity, bx = 0, by = 0;
+    for (let dy = -reach; dy <= reach; dy++) {
+      for (let dx = -reach; dx <= reach; dx++) {
+        const n = leftover(dx, dy);
+        let s = 0;
+        for (let i = 0; i < N * N; i++) if (left[i] === left[i]) s += Math.min(left[i] * left[i], cap2);
+        const score = Math.sqrt(s / n);
+        surface[(dy + reach) * size + dx + reach] = score;
+        if (score < best) { best = score; bx = dx; by = dy; }
+      }
+    }
+    return { d: [bx, by], surface, size, reach, best };
+  }
+
+  /* The same search for two finished maps (no stripes left in them): the shift at which they differ least. */
+  function lineUpMaps(a, b, N, reach) {
+    const d0 = new Float64Array(N * N);
+    for (let i = 0; i < N * N; i++) d0[i] = a[i] - b[i];
+    const cap = 3 * typical(d0), cap2 = cap * cap;
+    let best = Infinity, bx = 0, by = 0;
+    for (let dy = -reach; dy <= reach; dy++) {
+      for (let dx = -reach; dx <= reach; dx++) {
+        let s = 0, t = 0, n = 0;
+        for (let y = Math.max(0, -dy); y < Math.min(N, N - dy); y++) {
+          for (let x = Math.max(0, -dx); x < Math.min(N, N - dx); x++) {
+            const v = a[y * N + x] - b[(y + dy) * N + x + dx];
+            if (v === v) { const c = Math.max(-cap, Math.min(cap, v)); s += c * c; t += c; n++; }
+          }
+        }
+        const score = n ? s / n - (t / n) * (t / n) : Infinity;
+        if (score < best) { best = score; bx = dx; by = dy; }
+      }
+    }
+    return [bx, by];
+  }
+  function shifted(map, N, d) {
+    const out = new Float64Array(N * N).fill(NaN);
+    for (let y = Math.max(0, -d[1]); y < Math.min(N, N - d[1]); y++) {
+      for (let x = Math.max(0, -d[0]); x < Math.min(N, N - d[0]); x++) out[y * N + x] = map[(y + d[1]) * N + x + d[0]];
+    }
+    return out;
+  }
+
+  /* Several maps of one area, already on one grid. Each is set to median 0 over the cells all of them have.
+     sd: spread of the maps in each cell that all of them have. repeat: the typical spread of one map, taken from the
+     median of the cell spreads so that a few odd cells cannot move it. mean: average of the maps that have the cell
+     (at least two), leaving out a map that is further than `cut` x repeat from the middle one. */
+  function combine(maps, cut = 4) {
+    const size = maps[0].length, k = maps.length, shared = new Float64Array(size);
+    const stack = maps.map(m => {
+      for (let i = 0; i < size; i++) shared[i] = maps.every(q => Number.isFinite(q[i])) ? m[i] : NaN;
+      const h = median(shared);
+      return m.map(v => v - h);
+    });
+    const avg = new Float64Array(size).fill(NaN), sd = new Float64Array(size).fill(NaN), here = new Float64Array(k);
+    for (let i = 0; i < size; i++) {
+      let s = 0, q = 0;
+      for (const m of stack) { if (!Number.isFinite(m[i])) { s = NaN; break; } s += m[i]; }
+      if (s !== s) continue;
+      for (const m of stack) q += (m[i] - s / k) * (m[i] - s / k);
+      sd[i] = Math.sqrt(q / (k - 1));
+    }
+    /* median of an SD from k values, in units of the true SD: sqrt(median of chi-square(k-1) / (k-1)) */
+    const repeat = median(sd) / ({ 2: 0.6745, 3: 0.8326, 4: 0.8880 }[k] || 1);
+    let left = 0;
+    for (let i = 0; i < size; i++) {
+      let n = 0;
+      for (const m of stack) if (Number.isFinite(m[i])) here[n++] = m[i];
+      if (n < 2) continue;
+      const mid = median(here.subarray(0, n));
+      let s = 0, c = 0;
+      for (let j = 0; j < n; j++) { if (n > 2 && Math.abs(here[j] - mid) > cut * repeat) { left++; continue; } s += here[j]; c++; }
+      avg[i] = s / c;
+    }
+    return { stack, mean: avg, sd, repeat, leftOut: left };
+  }
+
+  return { rng, gauss, median, mean, typical, apart, centred, makeTruth, truthAt, makeScan, stripeOf, medianSubtracted,
+    onGrid, stripeMedians, stripeOffsets, solvePair, lineUp, lineUpMaps, shifted, combine };
+})();
+if (typeof module !== "undefined") module.exports = Pairs;
+</script>
+
+<script id="page">
+const TEXT = (() => {
+  const part = (n, a, b) => (n === 0 ? null : `${n > 0 ? a : b} ${Math.abs(n)}셀`);
+  const shift = (dx, dy) => {
+    const list = [part(dx, "오른쪽으로", "왼쪽으로"), part(dy, "아래로", "위로")].filter(Boolean);
+    return list.length ? list.join(", ") : "이동 없음";
+  };
+  return {
+    what: { mask: "m", reading: "측정값", diff: "D", fixed: "오프셋을 뺀 값", pair: "P", left: "r", dev: "쌍 − 평균", mean: "세 지도의 평균", residual: "R", score: "r의 SD" },
+    noValue: "값 없음",
+    cell: (x, y) => `${x}열, ${y}행`,
+    shift,
+    trial: (dx, dy) => `90° 지도를 놓아 본 위치: ${shift(dx, dy)}`,
+    grid: { offset: "오프셋", median: "중앙값" },
+    chart: {
+      y: "오프셋",
+      g0: "0° 스캔의 stripe",
+      g90: "90° 스캔의 stripe",
+      found: "stripe 안에서 구한 <span class=m><var>D</var></span>의 중앙값: <span class=m><var>â</var><sub><var>i</var></sub></span>, <span class=m><var>b̂</var><sub><var>j</var></sub></span>",
+      put: "시뮬레이션에 넣은 오프셋: <span class=m><var>a</var><sub><var>i</var></sub></span>, <span class=m><var>b</var><sub><var>j</var></sub></span>",
+      tip: (group, i, found, put) => `${group} 스캔, stripe ${i}&lt;br&gt;차이의 중앙값 ${found}&lt;br&gt;넣은 오프셋 ${put}`,
+      aria: "쌍의 모든 stripe에 대해, 차이의 중앙값과 시뮬레이션이 넣은 오프셋",
+      cap: (miss, se, n) => `그림은 쌍 1입니다. 세 쌍의 stripe ${n}개에서 중앙값과 넣은 오프셋의 차이는 <b class="num">${miss}</b>입니다(RMS). 위에서 유도한 표준오차는 ${se}입니다. 공통 상수 <span class=m><var>β</var></span>를 알 수 없으므로, 중앙값과 넣은 오프셋을 각각 자기 평균을 기준으로 그렸습니다.`,
+    },
+    scaleMain: "지도의 가운데 값보다 낮은 쪽과 높은 쪽입니다. 따로 눈금을 보이지 않는 한, 이 문서의 모든 지도가 이 눈금을 씁니다.",
+    scaleDev: "이 세 그림에만 쓰는 더 촘촘한 눈금입니다.",
+    lineUp: (found, put, ok) => `쌍 1입니다. 남은 차이가 가장 작은 곳은 90° 지도를 <b>${found}</b> 옮겨서 읽은 위치입니다. 시뮬레이션에 넣은 값: ${put}.` +
+      (ok ? "" : " 여기서는 위치를 정확히 찾지 못했습니다. 잡음이 이만큼 크면 마스크의 잔 무늬가 약해서 지도를 정확히 놓을 수 없습니다."),
+    found: misses => (misses === 0
+      ? "이번 계산에서는 모든 위치를 정확히 찾았습니다. 90° 지도 셋을 각각 0° 지도 위에, 그리고 완성된 세 지도를 서로 위에 놓은 위치입니다."
+      : `이번 계산에서는 다섯 위치 가운데 ${misses}개를 정확히 찾지 못했습니다. 잡음이 이만큼 크면 위치 찾기가 한계에 이르고, 그만큼 지도가 조금 나빠집니다.`),
+  };
+})();
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id), P = Pairs, T = TEXT;
+  const N = 96, PAD = 8, WD = 8, REACH = 6, LIM = 2.6, DEV = 0.8;
+  const state = { seed: 11, offsets: 1, noise: 0.3, bad: 0.01 };
+
+  /* ---------- colour ---------- */
+  const STOPS = {
+    light: {
+      neg: ["#efefef", "#b6d5f8", "#6aabf1", "#257de0", "#1757ac", "#0e3d7e"],
+      pos: ["#efefef", "#f6c4c0", "#ee9490", "#df5a5b", "#b93034", "#7f1d22"],
+      seq: ["#f3f6fa", "#cce3fd", "#84b9f3", "#338ced", "#1757ac", "#0e3d7e"],
+    },
+    dark: {
+      neg: ["#383838", "#2f5078", "#2f6fb8", "#338ced", "#84b9f3", "#cce3fd"],
+      pos: ["#383838", "#6e3a3b", "#a84444", "#dc4f50", "#f29a98", "#fbd6d4"],
+      seq: ["#1f262e", "#1d3a5f", "#1b64be", "#519ced", "#9dc8f7", "#cce3fd"],
+    },
+  };
+  const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+  const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  function ramp(stops, t) {
+    const p = Math.max(0, Math.min(1, t)) * (stops.length - 1), i = Math.min(stops.length - 2, Math.floor(p)), f = p - i;
+    const a = hex(stops[i]), b = hex(stops[i + 1]);
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+  }
+  const theme = () => STOPS[darkQuery.matches ? "dark" : "light"];
+  /* 512 colours per scale and theme, built once: entry 0 is the low end, 511 the high end. */
+  const tables = {};
+  function table(kind) {
+    const key = kind + (darkQuery.matches ? "-dark" : "-light");
+    if (!tables[key]) {
+      const t = theme(), lut = new Uint8ClampedArray(512 * 3);
+      for (let k = 0; k < 512; k++) {
+        const f = k / 511;
+        lut.set(kind === "seq" ? ramp(t.seq, f) : f < 0.5 ? ramp(t.neg, 1 - 2 * f) : ramp(t.pos, 2 * f - 1), 3 * k);
+      }
+      tables[key] = lut;
+    }
+    return tables[key];
+  }
+  const css = (lut, k) => `rgb(${lut[3 * k]},${lut[3 * k + 1]},${lut[3 * k + 2]})`;
+
+  /* Paint a square map on a canvas. Empty cells stay hatched. o.seq = [value at the light end, value at the dark end]. */
+  function paint(id, data, o = {}) {
+    const n = o.n || N, canvas = $(id), lim = o.lim || LIM;
+    const lut = table(o.seq ? "seq" : "div"), lo = o.seq ? o.seq[0] : -lim, hi = o.seq ? o.seq[1] : lim;
+    canvas.width = n; canvas.height = n;
+    const ctx = canvas.getContext("2d"), img = ctx.createImageData(n, n), px = img.data;
+    for (let i = 0; i < n * n; i++) {
+      const v = data[i];
+      if (!Number.isFinite(v)) continue;
+      const k = 3 * Math.max(0, Math.min(511, Math.round(511 * (v - lo) / (hi - lo))));
+      px[4 * i] = lut[k]; px[4 * i + 1] = lut[k + 1]; px[4 * i + 2] = lut[k + 2]; px[4 * i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    canvas._map = { data, n, what: o.what, cell: o.cell, plain: o.plain };
+  }
+  function legend(id, kind, ticks, text) {
+    const t = theme(), stops = kind === "seq" ? t.seq : [...t.neg.slice().reverse(), ...t.pos.slice(1)];
+    $(id).innerHTML = `<div class="stack"><div class="bar" style="background:linear-gradient(90deg, ${stops.join(",")})"></div>` +
+      `<div class="ticks num">${ticks.map(s => `<span>${s}</span>`).join("")}</div></div><span>${text}</span>`;
+  }
+
+  /* ---------- numbers ---------- */
+  const f2 = v => (Number.isFinite(v) ? v.toFixed(2) : "–");
+  const f3 = v => (Number.isFinite(v) ? v.toFixed(3) : "–");
+  const f4 = v => (Number.isFinite(v) ? v.toFixed(4) : "–");
+  const small = v => (v >= 1 ? v.toFixed(1) : v >= 0.01 ? v.toFixed(3) : v.toFixed(4));
+  const signed = v => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2);
+  const whole = v => (v < 0 ? "−" + Math.abs(v) : String(v));
+  const plus = v => (v > 0 ? "+" + v : whole(v));
+  const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+
+  /* ---------- the nine-number example ---------- */
+  const EX = (() => {
+    const mask = [[-4, -1, 2], [-2, 0, 3], [-3, 1, 5]], a = [3, -2, 1], b = [-1, 2, 0];
+    const mid = l => l.slice().sort((p, q) => p - q)[1];
+    const s0 = mask.map(row => row.map((v, c) => v + a[c]));
+    const s90 = mask.map((row, r) => row.map(v => v + b[r]));
+    const diff = s0.map((row, r) => row.map((v, c) => v - s90[r][c]));
+    const medA = [0, 1, 2].map(c => mid(diff.map(row => row[c])));
+    const fixed0 = s0.map(row => row.map((v, c) => v - medA[c]));
+    const diff2 = s90.map((row, r) => row.map((v, c) => v - fixed0[r][c]));
+    const medB = diff2.map(mid);
+    const fixed90 = s90.map((row, r) => row.map(v => v - medB[r]));
+    const map = fixed0.map((row, r) => row.map((v, c) => (v + fixed90[r][c]) / 2));
+    return {
+      mask: { v: mask },
+      s0: { v: s0, group: "cols", bottom: { label: T.grid.offset, v: a.map(plus) } },
+      s90: { v: s90, group: "rows", side: { label: T.grid.offset, v: b.map(plus) } },
+      diff: { v: diff },
+      diffMed: { v: diff, group: "cols", bottom: { label: T.grid.median, v: medA.map(whole) } },
+      fixed0: { v: fixed0, group: "cols" },
+      diff2: { v: diff2, group: "rows", side: { label: T.grid.median, v: medB.map(whole) } },
+      fixed90: { v: fixed90, group: "rows" },
+      map: { v: map },
+    };
+  })();
+  function drawGrids() {
+    const lut = table("div");
+    const cell = v => `<td class="c"><i style="background:${css(lut, Math.round(255.5 + 255.5 * Math.max(-1, Math.min(1, v / 12))))}">${whole(v)}</i></td>`;
+    for (const el of document.querySelectorAll("[data-g]")) {
+      const g = EX[el.dataset.g];
+      let h = `<table class="ng ${g.group || ""}"><tr><th></th><th>A</th><th>B</th><th>C</th>${g.side ? `<th class="top">${g.side.label}</th>` : ""}</tr>`;
+      g.v.forEach((row, r) => {
+        h += `<tr><th class="rowno">${r + 1}</th>${row.map(cell).join("")}${g.side ? `<td class="x right">${g.side.v[r]}</td>` : ""}</tr>`;
+      });
+      if (g.bottom) h += `<tr><th class="lab">${g.bottom.label}</th>${g.bottom.v.map(v => `<td class="x">${v}</td>`).join("")}</tr>`;
+      el.innerHTML = h + "</table>";
+    }
+  }
+
+  /* ---------- the simulated scans and the method ---------- */
+  function compute() {
+    const r = P.rng(state.seed * 7919 + 13), truth = P.makeTruth(N, PAD, state.seed);
+    const shifts = Array.from({ length: 6 }, () => [Math.floor(r() * 7) - 3, Math.floor(r() * 7) - 3]);
+    if (same(shifts[0], shifts[3])) shifts[3] = [shifts[0][0] > 0 ? shifts[0][0] - 2 : shifts[0][0] + 2, shifts[0][1] > 0 ? shifts[0][1] - 1 : shifts[0][1] + 1];
+    const scans = shifts.map((shift, k) => P.makeScan(truth, { W: WD, orient: k < 3 ? 0 : 90, offsets: state.offsets, noise: state.noise, bad: state.bad, seed: state.seed * 100 + k + 1, shift }));
+
+    /* each pair on its own: one 0° scan with one 90° scan */
+    const pairs = [];
+    for (let k = 0; k < 3; k++) {
+      const A = scans[k], B = scans[k + 3], search = P.lineUp(A, B, REACH);
+      const pair = P.solvePair(A, B, search.d);
+      pair.A = A; pair.B = B; pair.search = search;
+      pair.put = [A.shift[0] - B.shift[0], A.shift[1] - B.shift[1]];
+      pair.mask = P.centred(P.truthAt(truth, A.shift));
+      pairs.push(pair);
+    }
+    /* the three finished maps on the grid of pair 1 */
+    const maps = [pairs[0].map], moves = [[0, 0]], movesPut = [[0, 0]];
+    for (let k = 1; k < 3; k++) {
+      const e = P.lineUpMaps(pairs[0].map, pairs[k].map, N, REACH);
+      moves.push(e); movesPut.push([scans[0].shift[0] - scans[k].shift[0], scans[0].shift[1] - scans[k].shift[1]]);
+      maps.push(P.shifted(pairs[k].map, N, e));
+    }
+    const all = P.combine(maps);
+    /* every scan laid on the grid of pair 1, its residual against the true map, and the median of that in each stripe */
+    const laid = scans.map((scan, k) => {
+      const p = k % 3, e = moves[p], d = k < 3 ? [0, 0] : pairs[p].search.d;
+      return P.onGrid(scan, [e[0] + d[0], e[1] + d[1]]);
+    });
+    const residuals = laid.map(g => g.values.map((v, i) => v - all.mean[i]));
+    const apartFromPut = [];
+    residuals.forEach((res, k) => P.stripeMedians(res, laid[k]).forEach((v, s) => apartFromPut.push(v - scans[k].offset[s])));
+    const common = P.median(apartFromPut);
+    const residualMiss = Math.sqrt(P.mean(apartFromPut.map(v => (v - common) * (v - common))));
+    const misses = pairs.filter(p => !same(p.search.d, p.put)).length + moves.filter((e, k) => !same(e, movesPut[k])).length;
+
+    /* the same pair from median-subtracted scans */
+    const p0 = pairs[0], fromMedian = P.solvePair(P.medianSubtracted(p0.A), P.medianSubtracted(p0.B), p0.search.d);
+    return { scans, pairs, all, misses, residuals, residualMiss, sameMap: P.apart(p0.map, fromMedian.map), medianOnly: P.medianSubtracted(p0.A).values };
+  }
+
+  /* ---------- the offsets chart ---------- */
+  function ticksFor(max) {
+    const step = [0.1, 0.2, 0.5, 1, 2, 5].find(s => max / s <= 3) || 10, out = [];
+    for (let v = -Math.floor(max / step) * step; v <= max + 1e-9; v += step) out.push(Math.abs(v) < 1e-9 ? 0 : v);
+    return out;
+  }
+  const mark = {
+    put: (x, y) => `<circle cx="${x}" cy="${y}" r="8.5" fill="none" stroke="var(--ref)" stroke-width="2.5"/>`,
+    found: (x, y) => `<circle cx="${x}" cy="${y}" r="4.5" fill="var(--s1)" stroke="var(--paper)" stroke-width="1.5"/>`,
+  };
+  const swatch = kind => `<svg viewBox="0 0 22 16">${mark[kind](11, 8)}</svg>`;
+  function offsetChart(pair, se, pairs) {
+    const w = 1000, h = 320, m = { l: 62, r: 16, t: 40, b: 56 }, per = pair.A.nStripes, gap = 1.6;
+    /* the pair cannot know the common height of all offsets, so both sets are drawn around their own average */
+    const around = list => { const c = P.mean(list); return list.map(v => v - c); };
+    const found = around([...pair.offA, ...pair.offB]), put = around([...pair.A.offset, ...pair.B.offset]);
+    const max = Math.max(0.5, ...found.map(Math.abs), ...put.map(Math.abs)) * 1.12;
+    const y = v => m.t + (h - m.t - m.b) * (0.5 - v / (2 * max)), step = (w - m.l - m.r) / (2 * per + gap);
+    const x = k => m.l + (k + (k >= per ? gap : 0) + 0.5) * step;
+    let s = "";
+    for (const v of ticksFor(max)) {
+      s += `<line x1="${m.l}" x2="${w - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(${v === 0 ? "--axis" : "--line"})" stroke-width="1"/>`;
+      s += `<text x="${m.l - 10}" y="${y(v) + 5}" text-anchor="end">${v === 0 ? "0" : signed(v).replace(/0$/, "").replace(/\.$/, "")}</text>`;
+    }
+    s += `<text x="${m.l - 10}" y="${m.t - 16}" text-anchor="end">${T.chart.y}</text>`;
+    for (let k = 0; k < 2 * per; k++) {
+      const i = k % per, group = k < per ? "0°" : "90°";
+      s += mark.put(x(k), y(put[k])) + mark.found(x(k), y(found[k]));
+      s += `<text x="${x(k)}" y="${h - 32}" text-anchor="middle">${i + 1}</text>`;
+      s += `<rect x="${x(k) - step / 2}" y="${m.t}" width="${step}" height="${h - m.t - m.b}" fill="transparent" data-tip="${T.chart.tip(group, i + 1, signed(found[k]), signed(put[k]))}"/>`;
+    }
+    s += `<text x="${(x(0) + x(per - 1)) / 2}" y="${h - 6}" text-anchor="middle">${T.chart.g0}</text>`;
+    s += `<text x="${(x(per) + x(2 * per - 1)) / 2}" y="${h - 6}" text-anchor="middle">${T.chart.g90}</text>`;
+    $("off-chart").innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${T.chart.aria}">${s}</svg>`;
+    $("off-legend").innerHTML = `<span>${swatch("found")}<span>${T.chart.found}</span></span><span>${swatch("put")}<span>${T.chart.put}</span></span>`;
+    /* the error of the medians over all three pairs: 72 stripes say more than 24 */
+    const errors = [];
+    for (const q of pairs) {
+      const f = around([...q.offA, ...q.offB]), t = around([...q.A.offset, ...q.B.offset]);
+      f.forEach((v, k) => errors.push((v - t[k]) * (v - t[k])));
+    }
+    $("off-cap").innerHTML = T.chart.cap(f3(Math.sqrt(P.mean(errors))), f3(se), errors.length);
+  }
+
+  /* ---------- draw everything ---------- */
+  function render() {
+    const R = compute(), p = R.pairs[0], W = T.what;
+    $("o-off").textContent = state.offsets.toFixed(1);
+    $("o-noise").textContent = state.noise.toFixed(2);
+    $("o-bad").textContent = (100 * state.bad).toFixed(1).replace(".0", "") + "%";
+    drawGrids();
+
+    legend("scale-main", "div", ["−" + LIM, "0", "+" + LIM], T.scaleMain);
+    paint("m-true", p.mask, { what: W.mask });
+    paint("m-a", P.centred(p.A.values), { what: W.reading });
+    paint("m-b", P.centred(p.B.values), { what: W.reading });
+
+    /* step 1: where the 90° map lies on the 0° map */
+    const g = p.search;
+    let lo = Infinity, hi = -Infinity;
+    for (const v of g.surface) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    paint("m-surf", g.surface, { n: g.size, seq: [hi, lo], plain: true, what: W.score, cell: (x, y) => T.trial(x - REACH, y - REACH) });
+    $("m-ring").style.left = (100 * (g.d[0] + REACH + 0.5) / g.size) + "%";
+    $("m-ring").style.top = (100 * (g.d[1] + REACH + 0.5) / g.size) + "%";
+    $("lu-cap").innerHTML = T.lineUp(T.shift(g.d[0], g.d[1]), T.shift(p.put[0], p.put[1]), same(g.d, p.put));
+
+    /* step 2: the difference */
+    paint("m-diff", P.centred(p.diff), { what: W.diff });
+
+    /* step 3: the offsets */
+    const cells = p.both / p.A.nStripes, se = 1.2533 * state.noise * Math.SQRT2 / Math.sqrt(cells);
+    $("n-moves").textContent = p.moves.slice(0, 4).map(small).join(", ") + " …";
+    $("n-cells").textContent = Math.round(cells);
+    $("n-se").textContent = f3(se);
+    $("n-se2").textContent = f3(se);
+    offsetChart(p, se, R.pairs);
+
+    /* step 4: both scans corrected, and their average */
+    paint("m-fa", p.fixedA, { what: W.fixed });
+    paint("m-fb", p.fixedB, { what: W.fixed });
+    paint("m-pair", p.map, { what: W.pair });
+    paint("m-true2", p.mask, { what: W.mask });
+    $("r-raw").textContent = f2(P.apart(p.A.values, p.mask));
+    $("r-med").textContent = f2(P.apart(R.medianOnly, p.mask));
+    const pairApart = P.apart(p.map, p.mask);
+    $("r-pair").textContent = f2(pairApart);
+    $("r-pred").textContent = f2(state.noise / Math.SQRT2);
+
+    /* check: what is left of the difference */
+    paint("m-left", p.left, { what: W.left });
+    $("r-left").textContent = f3(p.usual);
+    $("n-half").textContent = f3(p.usual / 2);
+    $("n-pair").textContent = f3(pairApart);
+    $("r-bad").textContent = (100 * p.bad / p.both).toFixed(1) + "%";
+    $("n-same").textContent = f4(R.sameMap);
+
+    /* three pairs */
+    const all = R.all;
+    all.stack.forEach((mp, k) => {
+      paint("p-" + (k + 1), mp, { what: W.pair });
+      paint("q-" + (k + 1), mp.map((v, i) => v - all.mean[i]), { lim: DEV, what: W.dev });
+    });
+    paint("p-mean", all.mean, { what: W.mean });
+    paint("p-true", p.mask, { what: W.mask });
+    legend("scale-dev", "div", ["−" + DEV, "0", "+" + DEV], T.scaleDev);
+    $("r-rep").textContent = "±" + f2(all.repeat);
+    $("r-rep3").textContent = "±" + f2(all.repeat / Math.sqrt(3));
+    $("r-act").textContent = f2(P.apart(all.mean, p.mask));
+    $("r-pred3").textContent = f2(state.noise / Math.sqrt(6));
+    $("n-in").textContent = f3(p.usual / 2);
+    $("n-between").textContent = f3(all.repeat);
+    $("p-cap").innerHTML = T.found(R.misses);
+
+    /* residuals: scan as measured minus the true map */
+    paint("s-0", P.centred(R.residuals[0]), { what: W.residual });
+    paint("s-90", P.centred(R.residuals[3]), { what: W.residual });
+    $("n-res").textContent = f3(R.residualMiss);
+  }
+
+  /* ---------- interaction ---------- */
+  let queued = false;
+  const refresh = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; render(); }); } };
+  const bind = (id, apply) => $(id).addEventListener("input", e => { apply(e.target); refresh(); });
+  bind("c-off", el => { state.offsets = +el.value; });
+  bind("c-noise", el => { state.noise = +el.value; });
+  bind("c-bad", el => { state.bad = +el.value / 100; });
+  $("c-new").addEventListener("click", () => { state.seed = 1 + Math.floor(Math.random() * 9000); refresh(); });
+  darkQuery.addEventListener("change", refresh);
+
+  const tip = $("tip");
+  function showTip(html, x, y) {
+    tip.innerHTML = html; tip.classList.add("on");
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, x + 14)) + "px";
+    tip.style.top = (y + 18 + h > window.innerHeight ? y - h - 12 : y + 18) + "px";
+  }
+  document.addEventListener("pointermove", e => {
+    const el = e.target;
+    if (el instanceof HTMLCanvasElement && el._map) {
+      const b = el.getBoundingClientRect(), mp = el._map;
+      const x = Math.min(mp.n - 1, Math.max(0, Math.floor((e.clientX - b.left) / b.width * mp.n)));
+      const y = Math.min(mp.n - 1, Math.max(0, Math.floor((e.clientY - b.top) / b.height * mp.n)));
+      const v = mp.data[y * mp.n + x];
+      showTip(`${mp.cell ? mp.cell(x, y) : T.cell(x + 1, y + 1)}<br>${mp.what}: <b>${!Number.isFinite(v) ? T.noValue : mp.plain ? v.toFixed(2) : signed(v)}</b>`, e.clientX, e.clientY);
+    } else if (el instanceof Element && el.dataset && el.dataset.tip) {
+      showTip(el.dataset.tip, e.clientX, e.clientY);
+    } else tip.classList.remove("on");
+  });
+  document.addEventListener("pointerleave", () => tip.classList.remove("on"));
+
+  render();
+})();
+</script>
+</body>
+</html>
