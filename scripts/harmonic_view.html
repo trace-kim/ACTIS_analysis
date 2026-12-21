@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Lattice harmonic inspector</title>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>격자 고조파 CD 분석</title>
 <style>
 :root{color-scheme:light;--ink:#172e31;--mute:#506768;--line:#cddbd7;--teal:#086b60;--paper:#f5f7f3;--mint:#b7ecd3;--amber:#f2bc72}
-*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 "Segoe UI",Arial,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 "Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif}
 header{background:#142d30;color:white;padding:22px clamp(18px,3.5vw,62px);display:flex;align-items:center;justify-content:space-between;gap:20px}
 h1,h2,h3,p{margin:0}h1{font-size:clamp(23px,2.8vw,38px);line-height:1.15;letter-spacing:-.04em;font-weight:600}
 header p{color:#b7cdca;font-size:14px;margin-top:6px}header strong{display:block;font-size:24px;color:var(--mint);font-weight:600;white-space:nowrap}
@@ -39,18 +39,18 @@ th{position:sticky;top:0;background:#edf3ef;font-weight:600}tr.selected td{backg
 @media(max-width:970px){.layout{grid-template-columns:1fr}.viewer{position:static}.viewport canvas{height:46vh;min-height:250px}}
 @media(max-width:550px){header{padding:16px;align-items:start}.selectors{gap:8px}.body,.block{padding:14px}.layout{gap:12px}main{padding:12px}.nav{padding:9px}.selectors select{max-width:175px}}
 </style></head><body>
-<header><div><h1>Lattice harmonic inspector</h1><p id="source"></p></div><div class="count"><strong id="yield"></strong>tiles with a CD</div></header>
+<header><div><h1>격자 고조파 CD 분석</h1><p id="source"></p></div><div class="count"><strong id="yield"></strong>CD 산출 타일 / 전체 타일</div></header>
 <main><div class="selectors">
-<label>Region <select id="region"></select></label><label>Tile <select id="tile"></select></label>
+<label>영역 <select id="region"></select></label><label>타일 <select id="tile"></select></label>
 <span id="selection" class="small" aria-live="polite"></span></div>
-<div class="layout"><section class="viewer" aria-label="Native image viewer">
-<div class="block between"><h2>Image field</h2><span class="small" id="scale"></span></div>
-<div class="tools"><label>Layer <select id="layer"></select></label><button id="field">Fit field</button><button id="focus">Fit tile</button><button id="detail">Hole detail</button><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button></div>
-<div class="viewport"><canvas id="fieldview" tabindex="0" aria-label="Interactive native image. Use arrows to pan and plus or minus to zoom."></canvas></div>
-<div id="probe" class="readout">Move over the image to inspect detector samples.</div>
-<div class="labels"><label><input type="checkbox" id="boxes" checked>Tile status</label><label><input type="checkbox" id="sites">Detected centers</label><label><input type="checkbox" id="outlines">Fitted openings</label><label><input type="checkbox" id="stretch" checked>Stretch contrast</label></div>
-<p class="hint" id="layerhint"></p><p class="hint">Wheel to zoom at the pointer. Drag to pan. Click a tile to inspect its calculation.</p>
-</section><section class="calculation" aria-label="Calculation walkthrough">
-<div class="nav"><button id="prev" aria-label="Previous step">←</button><select id="stage" aria-label="Calculation step"></select><button id="next" aria-label="Next step">→</button></div>
+<div class="layout"><section class="viewer" aria-label="원본 이미지 뷰어">
+<div class="block between"><h2>검사 이미지</h2><span class="small" id="scale"></span></div>
+<div class="tools"><label>표시 영상 <select id="layer"></select></label><button id="field">이미지 전체</button><button id="focus">타일 확대</button><button id="detail">홀 확대</button><button id="out" aria-label="축소">−</button><button id="in" aria-label="확대">+</button></div>
+<div class="viewport"><canvas id="fieldview" tabindex="0" aria-label="원본 이미지. 방향키로 이동하고 더하기와 빼기 키로 확대하거나 축소합니다."></canvas></div>
+<div id="probe" class="readout">이미지에 마우스를 올리면 해당 픽셀의 좌표와 밝기가 표시됩니다.</div>
+<div class="labels"><label><input type="checkbox" id="boxes" checked>타일 판정</label><label><input type="checkbox" id="sites">검출된 홀 중심</label><label><input type="checkbox" id="outlines">모델 윤곽</label><label><input type="checkbox" id="stretch" checked>대비 강조</label></div>
+<p class="hint" id="layerhint"></p><p class="hint">휠을 돌리면 포인터 위치를 중심으로 확대·축소합니다. 드래그로 이동하고, 타일을 클릭해 계산 과정을 살펴보세요.</p>
+</section><section class="calculation" aria-label="단계별 CD 계산">
+<div class="nav"><button id="prev" aria-label="이전 단계">←</button><select id="stage" aria-label="계산 단계"></select><button id="next" aria-label="다음 단계">→</button></div>
 <article class="body" id="walk"></article></section></div>
 <p class="footer" id="foot"></p></main>

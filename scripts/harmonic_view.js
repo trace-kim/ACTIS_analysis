@@ -5,50 +5,78 @@ const { width, height, tile_px: tileSide, regions, tiles, chunk } = study;
 const fmt = (x, digits = 4) => (Number.isFinite(x) ? Number(x.toPrecision(digits)).toString() : "—");
 const vector = (a) => a?.map((v) => fmt(v, 6)).join(", ") ?? "—";
 const count = (a) => a?.filter(Boolean).length ?? 0;
-const human = (s) => s.replaceAll("_", " ");
+const terms = {
+  ok: "CD 산출",
+  square: "정사각형",
+  circle: "원형",
+  ellipse: "타원형",
+  ambiguous: "판별 보류",
+  rectangular: "직사각형",
+  staggered: "엇갈린 배열",
+  oblique: "비스듬한 격자",
+  too_few_centers: "격자를 찾기에는 홀 중심이 너무 적음",
+  no_independent_lattice: "서로 다른 두 방향의 반복 간격을 찾지 못함",
+  low_lattice_coherence: "예측한 격자점과 일치하는 중심이 너무 적음",
+  incomplete_native_footprint: "타일 일부가 이미지 밖에 있음",
+  insufficient_pattern_coverage: "홀 개수 또는 타일 폭이 부족함",
+  insufficient_orders: "크기를 판별할 차수 또는 주파수 범위가 부족함",
+  two_dimensional_phase_unresolved: "두 방향의 위치를 결정할 신호가 부족함",
+  inconsistent_lattice_phase: "하나의 위치 보정값으로 위상을 설명하기 어려움",
+  ambiguous_shape: "홀 모양을 판별하기 어려움",
+  size_blur_unresolved: "홀 크기와 영상 흐림을 안정적으로 구분하기 어려움",
+  transfer_model_mismatch: "모델 예측과 측정 신호의 차이가 큼",
+  validated: "다른 구역에서도 확인됨",
+  insufficient_spatial_signal: "다른 구역의 신호 부족",
+  inconclusive_spatial_holdout: "다른 구역에서 모양을 확정하기 어려움",
+  small_region_reserved_orders_only: "영역이 작아 일부 차수로만 검증",
+  synthetic: "합성 이미지",
+};
+const human = (value) => terms[value] ?? value;
 const esc = (s) =>
   String(s).replace(
     /[&<>"']/g,
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
   );
 const steps = [
-  "Detect bright openings",
-  "Index the lattice",
-  "Window the tile",
-  "Sample Fourier orders",
-  "Recover displacement",
-  "Select signed orders",
-  "Fit size and blur",
-  "Qualify the CD",
+  "밝은 홀의 중심 찾기",
+  "홀 사이의 간격과 방향 구하기",
+  "타일 가장자리의 영향 줄이기",
+  "반복 무늬를 주파수별로 읽기",
+  "홀 배열의 위치 맞추기",
+  "CD 계산에 쓸 차수 고르기",
+  "홀 크기와 영상 흐림 구분하기",
+  "이 타일의 CD 판정 읽기",
 ];
 const layerNames = {
-  raw: "Native image",
-  smooth: "Smoothed image",
-  low: "Local background (P10)",
-  high: "Local bright level (P98)",
-  threshold: "Detection threshold",
-  mask: "Connected islands",
-  core: "Centroid cores",
-  hann: "Hann weights",
-  weighted: "Weighted signal",
-  real: "Order contribution · real",
-  imag: "Order contribution · imaginary",
+  raw: "원본 밝기",
+  smooth: "잡음을 줄인 밝기",
+  low: "주변 배경 (P10)",
+  high: "주변 밝은 값 (P98)",
+  threshold: "홀 검출 문턱값",
+  mask: "홀 후보",
+  core: "중심 계산에 쓴 픽셀",
+  hann: "한(Hann) 가중치",
+  weighted: "가중치를 적용한 신호",
+  real: "차수별 기여도 · 실수부",
+  imag: "차수별 기여도 · 허수부",
 };
 const tileLayer = (mode) => ["hann", "weighted", "real", "imag"].includes(mode);
 const orderLayer = (mode) => mode === "real" || mode === "imag";
 const layerHints = {
-  raw: "Readout gives the original detector number (DN). Contrast stretch uses the field’s 0.5th and 99.5th percentiles.",
-  smooth: "Gaussian-smoothed intensity in DN, σ = 0.65 px.",
-  low: "Interpolated local 10th percentile of the smoothed intensity, in DN.",
-  high: "Interpolated local 98th percentile of the smoothed intensity, in DN.",
-  threshold: "Required excursion above local background, in DN.",
-  mask: "White pixels exceed the local threshold. A connected component supplies one candidate opening.",
-  core: "White pixels reach at least half their component’s peak excursion and contribute to its weighted centroid.",
-  hann: "The separable Hann weight runs from zero at the tile boundary to approximately one in its center.",
+  raw: "DN은 검출기가 기록한 픽셀 밝기입니다. ‘대비 강조’를 켜면 밝기 분포의 0.5~99.5 백분위 구간을 흑백으로 펼쳐 보여 줍니다.",
+  smooth:
+    "이웃 픽셀을 조금씩 섞어 한 픽셀에만 튀는 밝기 변화를 줄였습니다. 가우시안 필터의 표준편차는 0.65 px입니다.",
+  low: "홀 주변이 원래 얼마나 어두운지 보여 줍니다. 구역별 밝기의 하위 10% 지점(P10)을 구하고 구역 사이를 보간했습니다.",
+  high: "해당 위치에서 밝은 부분의 기준입니다. 구역별 밝기의 98번째 백분위수(P98)를 구하고 구역 사이를 보간했습니다.",
+  threshold:
+    "이 위치의 픽셀이 홀 후보에 들려면 주변 배경보다 얼마나 더 밝아야 하는지 보여 줍니다. 단위는 DN입니다.",
+  mask: "문턱값을 넘은 픽셀이 흰색입니다. 흰 덩어리 하나가 홀 하나에 대응하는지 ‘원본 밝기’와 번갈아 보세요.",
+  core: "홀 후보 안에서 배경 대비 밝기가 최고값의 절반 이상인 픽셀이 흰색입니다. 이 안에서도 밝은 픽셀이 중심 위치에 더 크게 기여합니다.",
+  hann: "흰색에 가까울수록 계산에 더 많이 반영됩니다. 타일 중앙의 가중치는 1에 가깝고 바깥 테두리는 0입니다.",
   weighted:
-    "Blue is negative, amber is positive. The readout gives (DN − weighted mean) × Hann weight / sum of weights.",
-  real: "Per-pixel real contribution to the selected order before anchor rotation. Amber adds signal and blue subtracts it.",
-  imag: "Per-pixel imaginary contribution to the selected order before anchor rotation. Amber adds signal and blue subtracts it.",
+    "타일 평균보다 밝은 픽셀은 주황색, 어두운 픽셀은 파란색입니다. 가장자리로 갈수록 두 색이 모두 어두워집니다.",
+  real: "선택한 차수의 코사인 성분에 각 픽셀이 더하는 양입니다. 주황색은 더하고 파란색은 뺍니다.",
+  imag: "선택한 차수의 음의 사인 성분에 각 픽셀이 더하는 양입니다. 주황색은 더하고 파란색은 뺍니다.",
 };
 const tileAt = new Map(tiles.map((t, i) => [`${t.tile_i},${t.tile_j}`, i]));
 let regionIndex = 0,
@@ -103,7 +131,7 @@ function getChunk(name, level, x, y) {
   })()
     .catch((e) => {
       failures.add(key);
-      problem = `Image decoding failed (${e.message}). Open this file in a current desktop browser.`;
+      problem = `이미지를 읽지 못했습니다. 최신 데스크톱 브라우저에서 다시 열어 주세요. (${e.message})`;
     })
     .finally(() => {
       working.delete(key);
@@ -302,7 +330,7 @@ function draw() {
       ctx.stroke();
     });
   }
-  $("scale").textContent = `${fmt(cam.z, 3)}× · ${fmt(vw / cam.z, 5)} px across`;
+  $("scale").textContent = `${fmt(cam.z, 3)}배 · 화면 너비 ${fmt(vw / cam.z, 5)} px`;
   updateProbe();
 }
 function world(p) {
@@ -319,12 +347,12 @@ function updateProbe() {
   }
   const pt = pointer ? world(pointer) : pinned;
   if (!pt) {
-    $("probe").textContent = "Move over the image to inspect detector samples.";
+    $("probe").textContent = "이미지에 마우스를 올리면 해당 픽셀의 좌표와 밝기가 표시됩니다.";
     return;
   }
   const [x, y] = pt.map(Math.floor);
   if (x < 0 || x >= width || y < 0 || y >= height) {
-    $("probe").textContent = "Outside the image field";
+    $("probe").textContent = "이미지 바깥";
     return;
   }
   const tx = Math.floor(x / chunk),
@@ -337,19 +365,19 @@ function updateProbe() {
     mode = $("layer").value;
   let msg = `x ${x}   y ${y}   ·   ${v ?? "…"} DN`;
   if (study.white_is_zero && v !== undefined) {
-    msg = `x ${x}   y ${y}   ·   ${2 ** study.bits - 1 - v} stored DN   ·   ${v} bright-high DN`;
+    msg = `x ${x}   y ${y}   ·   저장값 ${2 ** study.bits - 1 - v} DN   ·   분석용 밝기 ${v} DN`;
   }
   if (tileLayer(mode) && x >= trace.lo[0] && y >= trace.lo[1] && x < trace.hi[0] && y < trace.hi[1]) {
     const win = weight(x, y),
       factor = orderLayer(mode) ? fourierWeight(mode, x, y) : 1;
-    msg += `   ·   Hann ${fmt(win, 6)}   ·   contribution ${fmt(((v - trace.mean) * win * factor) / trace.window_sum, 6)} DN`;
+    msg += `   ·   가중치 ${fmt(win, 6)}   ·   기여도 ${fmt(((v - trace.mean) * win * factor) / trace.window_sum, 6)} DN`;
   } else if (study.layers[mode] && mode !== "raw") {
     const layer = study.layers[mode],
       val = sample(mode);
     msg +=
       mode === "core" || mode === "mask"
-        ? `   ·   mask ${val === undefined ? "…" : Number(val > 0)}`
-        : `   ·   display ≈ ${fmt(layer.black + ((layer.white - layer.black) * val) / 255, 6)} DN`;
+        ? `   ·   선택 여부(1=선택) ${val === undefined ? "…" : Number(val > 0)}`
+        : `   ·   표시값 ≈ ${fmt(layer.black + ((layer.white - layer.black) * val) / 255, 6)} DN`;
   }
   $("probe").textContent = msg;
 }
@@ -461,18 +489,21 @@ function hk(i) {
   return reg.basis.map(([x, y]) => Math.round(x * fx + y * fy)).join(", ");
 }
 function selectedOrders() {
-  return `<label>Inspect order <select id="order">${trace.freq
+  return `<label>살펴볼 차수 <select id="order">${trace.freq
     .map((f, i) => `<option value="${i}" ${order === i ? "selected" : ""}>(${hk(i)})</option>`)
     .join("")}</select></label>`;
 }
 function traceMissing() {
-  if (!reg) return note("Discovery found no qualified lattice. A tile CD requires an indexed region.");
+  if (!reg)
+    return note(
+      "규칙적으로 반복되는 홀 배열을 찾지 못했습니다. 1단계의 ‘홀 후보’에서 밝은 홀들이 서로 떨어진 덩어리로 보이는지 확인하세요.",
+    );
   if (!row)
     return note(
-      "No complete analysis tile fits inside this region on the image-aligned grid. Check the region extent and tile side.",
+      `이 영역 안에는 ${tileSide} × ${tileSide} px 타일이 온전히 들어가지 않습니다. 이 영역에서 계산한 CD가 없습니다.`,
     );
   return note(
-    `This calculation stopped at “${human(row.status)}”. The qualification step shows the measured values and limits.`,
+    `이 타일은 ‘${human(row.status)}’ 판정으로 여기까지 계산하지 못했습니다. 8단계에서 실제 측정값과 통과 기준을 비교할 수 있습니다.`,
   );
 }
 function coordinate(x, y) {
@@ -480,29 +511,32 @@ function coordinate(x, y) {
 }
 function discoveryStep() {
   const d = study.discovery;
-  let out =
-    "<p>The detector smooths the native image, estimates the local background and bright level, then labels connected bright pixels. Switch image layers to follow one opening through these operations.</p>";
+  let out = `<p>이 방법은 여러 홀이 일정한 간격으로 반복될 때 나타나는 밝기 무늬로 홀의 대표 폭(CD)을 구합니다. 먼저 이미지에서 밝은 홀 하나를 골라 확대해 보세요. 이 단계에서 찾는 값은 홀의 <b>중심 위치</b>입니다.</p>`;
+  out +=
+    "<p>‘표시 영상’을 <b>원본 밝기 → 홀 후보 → 중심 계산에 쓴 픽셀</b> 순으로 바꿔 보세요. 홀 하나가 흰 덩어리 하나로 남고, 그 안의 밝은 픽셀들이 중심을 정하면 좋습니다. 이웃한 두 홀이 붙거나 한 홀이 두 덩어리로 갈라지면 다음 단계의 간격 추정에도 영향을 줍니다.</p>";
   out += facts([
-    ["Image", `${width} × ${height} px`],
-    ["Polarity", "Bright openings"],
-    ["Noise estimate", `${fmt(d.noise)} DN`],
-    ["Components", d.components],
-    ["Candidate centers", d.candidate_centers],
-    ["Indexed regions", regions.length],
+    ["이미지 크기", `${width} × ${height} px`],
+    ["검출 대상", "배경보다 밝은 홀"],
+    ["추정 잡음", `${fmt(d.noise)} DN`],
+    ["흰 덩어리 수", d.components],
+    ["홀 중심 후보", `${d.candidate_centers}개`],
+    ["격자를 찾은 영역", `${regions.length}개`],
   ]);
-  out += formula(
-    "excursion = Gaussian(image, σ = 0.65 px) − P10\nthreshold = max(0.47 × max(P98 − P10, 4.5 × noise), 2.1 × noise)",
+  out += fold(
+    "어떤 픽셀을 홀로 보는가?",
+    "<p>먼저 가우시안 필터(σ = 0.65 px)로 밝기 잡음을 줄입니다. 약 64 px 크기의 구역마다 어두운 쪽 기준(P10)과 밝은 쪽 기준(P98)을 구하고 그 사이를 보간합니다. 위치마다 배경이 달라도 주변보다 충분히 밝은 픽셀을 고를 수 있습니다.</p>" +
+      formula(
+        "밝기 차이 = 필터를 거친 픽셀 밝기 − P10\n문턱값 = max(0.47 × max(P98 − P10, 4.5 × 잡음), 2.1 × 잡음)",
+      ) +
+      "<p>밝기 차이가 문턱값을 넘는 이웃 픽셀들을 하나로 묶습니다. 잡음은 두 축을 따라 차분한 픽셀값의 중앙절대편차를 1.349로 나누어 추정합니다.</p>" +
+      formula("중심 좌표 = Σ(픽셀 좌표 × 밝기 차이) / Σ(밝기 차이)") +
+      "<p>각 덩어리에서 밝기 차이가 최고값의 절반 이상인 픽셀로 중심을 계산합니다. 이 픽셀이 4개 이상이고 축 길이의 비가 8 미만이며 면적이 영상의 6.5% 미만이어야 합니다. 영상 가장자리에 걸친 덩어리는 제외합니다.</p>",
   );
-  out +=
-    "<p>Local percentiles are interpolated between blocks spanning roughly 64 px. Noise comes from the median absolute deviation of mixed pixel differences divided by 1.349. Pixels with excursion above threshold enter the island mask.</p>";
-  out += formula("center = Σ(core pixel position × excursion) / Σ(excursion)");
-  out +=
-    "<p>Within each component, pixels with at least half the peak excursion form the core. Discovery keeps interior components with ≥ 4 core pixels, axis ratio &lt; 8 and core area below 6.5% of the field.</p>";
   if (d.rejected.length)
     out +=
-      `<h3>Rejected regions</h3>` +
+      "<h3>격자를 찾지 못한 영역</h3>" +
       table(
-        ["Bounds (exclusive end)", "Candidates", "Reason"],
+        ["픽셀 범위 (끝 제외)", "중심 후보 수", "이유"],
         d.rejected.map((r) => [r.bounds.join(", "), r.candidate_centers, human(r.reason)]),
       );
   return out;
@@ -510,117 +544,136 @@ function discoveryStep() {
 function latticeStep() {
   if (!reg) return traceMissing();
   const d = reg.diagnostics,
-    bt = d.basis_trace,
-    rows = Object.entries(d.heldout_shape_rms || {}).map(([name, v]) => [
-      name,
-      fmt(v),
-      fmt(d.spatial_holdout_rms?.[name]),
-    ]);
-  let out =
-    "<p>Neighbor displacements propose two independent primitive vectors. Discovery refines a shared anchor and basis by fitting integer lattice indices to the detected centers.</p>";
-  out += facts([
-    ["Lattice", reg.lattice],
-    ["Pitch", `${fmt(reg.pitch)} px`],
-    ["Indexed region centers", reg.n_sites],
-    ["Inlier fraction", fmt(d.lattice_inlier_fraction)],
-    ["Anchor (x, y)", vector(d.anchor_xy)],
-    ["Opening family", reg.shape],
-    ["Shape source", study.shape === "auto" ? "Automatic" : "User supplied"],
-    ["Opening angle", `${fmt((reg.angle * 180) / Math.PI)}°`],
-  ]);
-  out += formula(
-    `site(i, j) = anchor + i × a + j × b\na = (${vector(reg.basis[0])}) px    b = (${vector(reg.basis[1])}) px`,
-  );
+    bt = d.basis_trace;
+  let out = `<p>‘검출된 홀 중심’을 켜고 이웃한 홀을 보세요. 이 영역에서 중심과 가장 가까운 이웃 중심 사이의 대표 거리는 <b>${fmt(reg.pitch)} px</b>입니다. 이 거리가 <b>피치</b>입니다. 한 홀의 폭인 CD는 뒤에서 따로 구합니다.</p>`;
   out +=
-    "<p>The two basis vectors start at the fitted anchor in the field view. A center counts as an inlier within 0.19 pitch of a lattice site. A region needs at least 45% inliers.</p>";
+    "<p>프로그램은 중심에서 중심으로 반복되는 두 방향을 찾습니다. 기준점에서 두 방향으로 한 칸씩 옮겨 격자점을 예측한 뒤, 검출된 중심들과 가장 잘 겹치도록 간격과 방향을 조정합니다.</p>";
+  out += facts([
+    ["격자 모양", human(reg.lattice)],
+    ["중심 간격(피치)", `${fmt(reg.pitch)} px`],
+    ["영역 내 홀 중심", `${reg.n_sites}개`],
+    ["격자점에 맞는 중심", `${fmt(100 * d.lattice_inlier_fraction)}%`],
+    ["기준점 (x, y)", vector(d.anchor_xy)],
+    ["계산에 쓸 홀 모양", human(reg.shape)],
+    ["모양 선택", study.shape === "auto" ? "자동 판별" : "사용자 지정"],
+    ["홀의 회전각", `${fmt((reg.angle * 180) / Math.PI)}°`],
+  ]);
   out += fold(
-    "Neighbor modes and basis refinements",
-    table(
-      ["Mode", "Δx (px)", "Δy (px)"],
-      bt.neighbor_modes.map((v, i) => [i + 1, ...v.map((x) => fmt(x))]),
+    "격자점의 좌표와 반복 계산",
+    formula(
+      `격자점(i, j) = 기준점 + i × a + j × b\na = (${vector(reg.basis[0])}) px    b = (${vector(reg.basis[1])}) px`,
     ) +
+      "<p>a와 b는 이미지의 기준점에서 출발하는 두 색 선입니다. 격자점과의 거리가 피치의 0.19배 미만인 중심을 세어 그 비율이 45% 이상인 영역을 채택합니다.</p>" +
       table(
-        ["Fit", "a (px)", "b (px)", "Inliers"],
+        ["이웃 방향 후보", "Δx (px)", "Δy (px)"],
+        bt.neighbor_modes.map((v, i) => [i + 1, ...v.map((x) => fmt(x))]),
+      ) +
+      table(
+        ["계산 순서", "a (px)", "b (px)", "일치한 중심 수"],
         [
-          ["Initial", ...bt.initial_basis.map(vector), "—"],
+          ["초기값", ...bt.initial_basis.map(vector), "—"],
           ...bt.refinements.map((v, i) => [i + 1, ...v.basis.map(vector), v.inliers]),
         ],
       ),
   );
-  out += "<h3>Opening shape evidence</h3>";
+  out +=
+    "<h3>홀 모양은 어떻게 골랐을까?</h3><p>정사각형 홀에서는 한 변의 길이를, 원형 홀에서는 지름을, 타원형 홀에서는 두 축의 길이를 맞춥니다. 영상 속 밝은 부분이 길쭉한지, 네 방향으로 대칭인지 살펴 첫 후보를 정합니다.</p>";
+  const rows = Object.entries(d.heldout_shape_rms || {}).map(([shape, v]) => [
+    human(shape),
+    fmt(v),
+    fmt(d.spatial_holdout_rms?.[shape]),
+  ]);
   out += facts([
-    ["Median core area", `${fmt(d.median_component_area_px)} px²`],
-    ["Apparent axis ratio", fmt(d.apparent_axis_ratio)],
-    ["Fourfold moment", fmt(d.fourfold_moment)],
-    ["Moment hypothesis", d.moment_shape],
-    ["Best hypothesis", reg.best],
-    ["Automatic decision", d.shape_resolved ? "Resolved" : "Ambiguous"],
+    ["중심부 면적 중앙값", `${fmt(d.median_component_area_px)} px²`],
+    ["겉보기 축 길이비", fmt(d.apparent_axis_ratio)],
+    ["4방향 대칭 지표", fmt(d.fourfold_moment)],
+    ["밝기 분포로 본 후보", human(d.moment_shape)],
+    ["가장 유력한 모양", human(reg.best)],
+    ["자동 판정", d.shape_resolved ? "모양 판별" : "판별 보류"],
   ]);
   if (rows.length) {
     out +=
-      "<p>Signed orders from the first dashed patch train the shape models. Every third order is reserved for scoring. A second dashed patch, when available, tests the same shape and blur with a new gain.</p>";
+      "<p>점선 구역에서 반복 무늬의 성분(차수)을 세 개 중 하나씩 남겨 둡니다. 나머지로 모양을 맞춘 뒤, 남겨 둔 차수를 얼마나 잘 예측하는지 비교합니다. 아래 RMS는 예측 오차의 크기로, 작을수록 잘 맞습니다. 두 번째 점선 구역이 있으면 모양과 흐림은 그대로 두고 대비 배율만 새로 맞춰 그곳의 신호도 예측합니다.</p>";
     out +=
-      table(["Shape", "Reserved-order RMS", "Spatial RMS"], rows) +
+      table(["홀 모양", "남겨 둔 차수의 RMS", "다른 구역의 RMS"], rows) +
       facts([
-        ["Reserved orders", d.tested_orders],
-        ["Separation of best scores", fmt(d.shape_margin)],
-        ["Noise fraction", fmt(d.noise_fraction)],
-        ["Spatial holdout", human(d.spatial_holdout_status)],
+        ["검증용 차수", `${d.tested_orders}개`],
+        ["1·2위 오차 차이", fmt(d.shape_margin)],
+        ["상대 잡음", fmt(d.noise_fraction)],
+        ["다른 구역에서 검증", human(d.spatial_holdout_status)],
       ]);
   } else
     out +=
-      "<p>Reserved-order shape comparison supplied no qualified result. The automatic decision uses the component moments.</p>";
+      "<p>이 영역에서는 차수를 따로 남겨 모양을 검증할 만큼의 근거를 얻지 못했습니다. 자동 판정에는 홀의 밝기 분포를 사용했습니다.</p>";
   return out;
 }
 function windowStep() {
   if (trace.mean === undefined) return traceMissing();
   return (
-    "<p>The estimator takes the complete native-pixel tile and subtracts its Hann-weighted mean. Tapering the edges limits leakage into neighboring Fourier orders. Inspect the weights or the signed contribution of any pixel in the field viewer.</p>" +
+    `<p>타일 경계가 홀 한가운데를 지나면 그 자리에서 밝기가 뚝 끊깁니다. 이 경계도 주파수 분석에서는 무늬처럼 보일 수 있습니다. 그래서 중앙 픽셀은 크게, 가장자리 픽셀은 작게 반영합니다.</p>` +
+    `<p>‘표시 영상’에서 <b>한(Hann) 가중치</b>를 선택해 중앙에서 가장자리로 마우스를 옮겨 보세요. 가중치가 1에 가까운 값에서 0으로 줄어듭니다. <b>가중치를 적용한 신호</b>에서는 이 타일의 가중 평균 ${fmt(trace.mean, 6)} DN보다 밝은 곳과 어두운 곳이 서로 다른 색으로 보입니다.</p>` +
     facts([
-      ["Pixel bounds [start, end)", `${vector(trace.lo)} → ${vector(trace.hi)}`],
-      ["Sites", row.n_sites],
-      ["Weighted mean", `${fmt(trace.mean, 7)} DN`],
-      ["Sum of weights", fmt(trace.window_sum, 7)],
+      ["픽셀 범위 (끝 제외)", `${vector(trace.lo)} → ${vector(trace.hi)}`],
+      ["타일 내 홀", `${row.n_sites}개`],
+      ["가중 평균 밝기", `${fmt(trace.mean, 7)} DN`],
+      ["가중치의 합", fmt(trace.window_sum, 7)],
     ]) +
-    formula("W(x,y) = Hann(x) × Hann(y)\nμ = Σ(I × W) / ΣW\nP(x,y) = (I(x,y) − μ) × W(x,y) / ΣW") +
-    facts([
-      ["Smallest contribution", `${fmt(trace.weighted_range[0])} DN`],
-      ["Largest contribution", `${fmt(trace.weighted_range[1])} DN`],
-    ]) +
-    "<p>Tile-local x and y start at zero at the first pixel center. The absolute coordinates in the readout count columns from the left and rows from the top.</p>"
+    fold(
+      "픽셀 하나가 최종 합에 기여하는 양",
+      formula(
+        "가중치 W = Hann(x) × Hann(y)\n가중 평균 μ = Σ(밝기 × W) / ΣW\n픽셀 기여도 P = (밝기 − μ) × W / ΣW",
+      ) +
+        facts([
+          ["가장 작은 기여도", `${fmt(trace.weighted_range[0])} DN`],
+          ["가장 큰 기여도", `${fmt(trace.weighted_range[1])} DN`],
+        ]) +
+        "<p>식에서 (0, 0)은 타일 왼쪽 위 픽셀의 중심입니다. 이미지 아래의 좌표는 전체 이미지의 왼쪽 위를 기준으로 표시합니다.</p>",
+    )
   );
 }
 function fourierStep() {
   if (!trace.anchored_re) return traceMissing();
+  const period = 1 / radius(order);
   let out =
-    "<p>The reciprocal basis maps each integer pair (h, k) to a native frequency. The estimator samples the windowed signal at that frequency and at two nearby off-lattice points.</p>";
-  out += formula("f = (h, k) × inverse(basis)ᵀ\nAraw(f) = Σ P(x,y) × exp[−2πi (fx x + fy y)]");
-  out += facts([
-    ["Sampler", trace.sampler],
-    ["Candidate orders", trace.freq.length],
-    ["Sideband floor", `${fmt(trace.noise)} DN`],
-  ]);
+    "<p>홀들이 일정하게 늘어서 있으면, 한 줄을 따라갈 때 밝고 어두운 부분이 반복됩니다. 같은 간격으로 배치된 홀이라도 폭이 넓으면 한 주기에서 밝은 부분이 더 긴 구간을 차지합니다. 기본 반복과 그보다 촘촘한 반복이 각각 얼마나 강한지 재면 홀 폭을 추정할 단서가 생깁니다.</p>";
   out +=
-    "<p>One half-plane of orders through fifth order is tested. Both frequency components must have magnitude below 0.445 cycles/px. The background image below is a native-bin FFT displayed as log(1 + magnitude / noise). Markers show the exact sampling coordinates.</p>";
-  out += `<canvas id="spectrum" width="460" height="460" aria-label="Fourier magnitude with selectable sampled orders"></canvas>
-    <p class="legend">Horizontal fₓ and downward fᵧ, from −0.5 to +0.5 cycles/px. Green rings mark sampled orders. Amber marks the selected order and blue its two sidebands. Click a ring to inspect it.</p>`;
+    "<p>아래 그림에서 점 하나는 한 방향과 한 간격의 반복을 뜻합니다. 격자의 두 방향을 기준으로 각 반복에 붙인 번호가 <b>차수 (h, k)</b>입니다. 예를 들어 (1, 0)은 첫 번째 격자 방향으로 한 칸 갈 때 한 번, (2, 0)은 두 번 반복됩니다. 그림 중심에서 멀수록 더 촘촘한 무늬입니다. 초록 고리를 클릭해 한 차수를 골라 보세요.</p>";
+  out += `<canvas id="spectrum" width="460" height="460" aria-label="차수를 클릭할 수 있는 푸리에 스펙트럼"></canvas>
+    <p class="legend">초록 고리는 측정한 차수, 주황 고리는 현재 선택입니다. 파란 사각형 두 개는 주변 잡음을 가늠하는 위치입니다. 가로축 fₓ는 오른쪽, 세로축 fᵧ는 아래로 증가합니다 (−0.5~+0.5 회/px).</p>`;
   out +=
     selectedOrders() +
-    facts([
-      ["f (cycles/px)", vector(trace.freq[order])],
-      ["Raw Re + i Im (DN)", coordinate(trace.raw_re[order], trace.raw_im[order])],
-      ["|A| (DN)", fmt(mag(order))],
-      ["Sideband 1 (DN)", fmt(trace.side1[order])],
-      ["Sideband 2 (DN)", fmt(trace.side2[order])],
-    ]);
-  out += formula(
-    "sideband offsets = (+3.6/w, +2.4/h), (−2.3/w, +3.7/h)\nnoise = max(10⁻¹², median over orders of min(|side₁|, |side₂|))",
-  );
+    `<p>선택한 <b>(${hk(order)})</b> 차수는 밝기가 변하는 방향으로 <b>${fmt(period)} px</b>마다 한 번 반복되는 성분입니다. 이 성분의 세기는 ${fmt(mag(order))} DN이고, 여러 차수 주변에서 추정한 잡음은 ${fmt(trace.noise)} DN입니다.</p>`;
+  out += facts([
+    ["주파수 (fₓ, fᵧ) · 회/px", vector(trace.freq[order])],
+    ["실수부, 허수부 (DN)", coordinate(trace.raw_re[order], trace.raw_im[order])],
+    ["신호 크기 |A| (DN)", fmt(mag(order))],
+    ["주변 신호 1 (DN)", fmt(trace.side1[order])],
+    ["주변 신호 2 (DN)", fmt(trace.side2[order])],
+  ]);
   out +=
-    "<h3>Pixel contributions to this order</h3><p>Select the real or imaginary contribution layer to inspect the terms in the Fourier sum. Each tile pixel contributes P × cos(2π f · r) to the real part and −P × sin(2π f · r) to the imaginary part.</p>";
-  if (trace.sampler !== "Direct DFT")
-    out +=
-      "<p>This tile uses cubic FFT interpolation to approximate that sum. The numeric coefficients above come from the interpolation.</p>";
+    "<h3>이 차수의 신호는 어디서 올까?</h3><p>이미지의 ‘차수별 기여도’에서 주황 픽셀은 더하고 파란 픽셀은 뺍니다. 반복 간격이 맞으면 여러 홀의 기여가 같은 부호로 쌓이고, 맞지 않으면 서로 상쇄됩니다. ‘실수부’와 ‘허수부’는 같은 간격의 기준 파형을 ¼주기 어긋나게 놓고 각각 더한 두 값입니다. 둘을 함께 쓰면 세기와 위치를 구할 수 있습니다.</p>";
+  out += fold(
+    "주파수와 잡음의 계산식",
+    facts([
+      [
+        "계산 방식",
+        trace.sampler === "Direct DFT" ? "이산 푸리에 변환(DFT) 직접 계산" : "3배 영 채움 FFT 후 3차 보간",
+      ],
+      ["측정한 차수", `${trace.freq.length}개`],
+      ["잡음 기준", `${fmt(trace.noise)} DN`],
+    ]) +
+      formula(
+        "f = (h, k) × (격자 기저 행렬의 역행렬)ᵀ\nAraw(f) = Σ P(x,y) × exp[−2πi (fₓ x + fᵧ y)]\n실수부의 픽셀 기여도 = P × cos(2π f · r)\n허수부의 픽셀 기여도 = −P × sin(2π f · r)",
+      ) +
+      "<p>대칭으로 겹치는 절반을 제외하고 각 방향으로 5차까지 조사합니다. 두 주파수 성분의 절댓값이 모두 0.445 회/px 미만이어야 합니다. 배경 그림은 원본 격자에서 계산한 FFT 크기를 log(1 + 크기 / 잡음)로 표시한 것입니다. 고리는 실제 측정 위치를 표시합니다.</p>" +
+      formula(
+        "주변 두 점의 주파수 오프셋 = (+3.6/w, +2.4/h), (−2.3/w, +3.7/h)\n잡음 = max(10⁻¹², 각 차수에서 더 작은 주변 신호 크기의 중앙값)",
+      ) +
+      "<p>w와 h는 타일의 가로·세로 픽셀 수입니다.</p>" +
+      (trace.sampler === "Direct DFT"
+        ? ""
+        : "<p>이 타일에서는 3배로 영 채움한 FFT를 3차 보간해 위 합을 근사합니다. 표에는 실제 보간 결과가 표시됩니다.</p>"),
+  );
   return out;
 }
 function spectrum() {
@@ -684,43 +737,51 @@ function spectrum() {
 function phaseStep() {
   if (!trace.anchored_re) return traceMissing();
   let out =
-    "<p>The lattice anchor removes the tile’s arbitrary phase origin. Two independent fundamental directions then determine a common x/y translation by weighted least squares.</p>";
-  out += formula(
-    "A = Araw × exp[+2πi f · anchorlocal]\nf · d ≈ −arg(A) / (2π)     weight in squared loss = |A|²",
-  );
+    "<p>같은 홀 배열을 오른쪽으로 조금 밀면 홀 폭은 그대로인데 밝기 무늬의 시작 위치가 바뀝니다. 이 시작 위치를 한 주기 안의 각도로 나타낸 값이 <b>위상</b>입니다. 폭을 추정하기 전에 타일 속 배열이 기준 격자에서 얼마나 벗어났는지 먼저 구합니다.</p>";
+  out +=
+    "<p>한 방향의 줄무늬만으로는 그 줄을 따라 얼마나 움직였는지 알 수 없습니다. 그래서 서로 다른 두 방향에서 뚜렷한 기본 주기를 찾고, 두 방향을 함께 설명하는 이동량 (dx, dy)를 계산합니다. 신호가 강한 방향에 더 큰 가중치를 줍니다.</p>";
   out += facts([
-    ["Local anchor (px)", vector(trace.anchor_local)],
-    ["Fundamentals", count(trace.fundamental)],
-    ["Direction rank", trace.rank],
-    ["Fitted d (px)", vector(trace.displacement)],
-    ["Weighted phase RMS", `${fmt(trace.phase_rms)} rad`],
+    ["타일 내 기준점 (px)", vector(trace.anchor_local)],
+    ["사용한 기본 차수", `${count(trace.fundamental)}개`],
+    ["독립된 방향 수", trace.rank],
+    ["이동량 (dx, dy) · px", vector(trace.displacement)],
+    ["보정 후 위상 오차(RMS)", `${fmt(trace.phase_rms)} rad`],
   ]);
-  out += `<p>Fundamentals must satisfy |f| ≤ ${fmt(1.26 / reg.pitch)} cycles/px and |A| &gt; ${fmt(5 * trace.noise)} DN. Translation must be within ${fmt(0.35 * reg.pitch)} px, with weighted phase RMS ≤ 0.18 rad.</p>`;
   const ids = indices(trace.fundamental);
+  if (trace.phase_err) {
+    out += plot(
+      ids.map((i, j) => [j, Math.atan2(trace.anchored_im[i], trace.anchored_re[i]), trace.phase_err[j]]),
+      "사용한 기본 차수의 순번",
+      "위상 (rad)",
+      "이동 보정 전",
+      "이동 보정 후",
+    );
+    out +=
+      "<p>세로축의 0은 기준 격자와 위치가 맞는다는 뜻입니다. 주황 고리가 여러 차수에서 모두 0에 가까우면 하나의 이동량으로 그 차수들의 위치 차이를 설명할 수 있습니다.</p>";
+  }
   out +=
     selectedOrders() +
     facts([
-      ["Raw phase", `${fmt(Math.atan2(trace.raw_im[order], trace.raw_re[order]))} rad`],
-      ["Anchored Re, Im (DN)", coordinate(trace.anchored_re[order], trace.anchored_im[order])],
-      ["Anchored phase", `${fmt(Math.atan2(trace.anchored_im[order], trace.anchored_re[order]))} rad`],
+      ["타일 시작점 기준 위상", `${fmt(Math.atan2(trace.raw_im[order], trace.raw_re[order]))} rad`],
+      ["격자 기준 실수부, 허수부 (DN)", coordinate(trace.anchored_re[order], trace.anchored_im[order])],
+      ["격자 기준 위상", `${fmt(Math.atan2(trace.anchored_im[order], trace.anchored_re[order]))} rad`],
     ]);
-  out += table(
-    ["(h, k)", "Weight |A|²", "Anchor phase (rad)", "Residual phase (rad)"],
-    ids.map((i, j) => [
-      hk(i),
-      fmt(mag(i) ** 2),
-      fmt(Math.atan2(trace.anchored_im[i], trace.anchored_re[i])),
-      fmt(trace.phase_err?.[j]),
-    ]),
+  out += fold(
+    "이동량의 계산식과 통과 기준",
+    formula(
+      "격자 기준 계수 A = Araw × exp(+2πi f · 타일 내 기준점)\nf · d ≈ −arg(A) / (2π)    제곱 오차의 가중치 = |A|²",
+    ) +
+      `<p>기본 차수는 |f| ≤ ${fmt(1.26 / reg.pitch)} 회/px이고 |A| &gt; ${fmt(5 * trace.noise)} DN인 점에서 고릅니다. 이동 거리는 ${fmt(0.35 * reg.pitch)} px 이하, 보정 후 가중 위상 오차(RMS)는 0.18 rad 이하여야 합니다. 2π rad가 한 주기입니다.</p>` +
+      table(
+        ["차수 (h, k)", "가중치 |A|²", "이동 보정 전 (rad)", "이동 보정 후 (rad)"],
+        ids.map((i, j) => [
+          hk(i),
+          fmt(mag(i) ** 2),
+          fmt(Math.atan2(trace.anchored_im[i], trace.anchored_re[i])),
+          fmt(trace.phase_err?.[j]),
+        ]),
+      ),
   );
-  if (trace.phase_err)
-    out += plot(
-      ids.map((i, j) => [j, Math.atan2(trace.anchored_im[i], trace.anchored_re[i]), trace.phase_err[j]]),
-      "Fundamental index",
-      "Phase (rad)",
-      "Anchor phase",
-      "Residual phase",
-    );
   if (row.phase_status !== "ok") out += traceMissing();
   return out;
 }
@@ -729,37 +790,41 @@ function selectionStep() {
   const ids = indices(trace.good),
     maxOrder = Math.max(...ids.map(radius)),
     boundary = Math.min(0.46, 1.22 * maxOrder);
+  const threshold = Math.max(4 * trace.noise, 0.008 * Math.max(...trace.freq.map((_, i) => mag(i))));
   let out =
-    "<p>Phase correction makes the real coefficient a signed measure of the aperture response. The strongest visible orders establish the usable bandwidth. Weak and near-zero orders inside that bandwidth also constrain the fitted size.</p>";
-  out += formula(
-    "S(f) = Re[A(f) × exp(+2πi f · d)]\nstrong if |A| > max(4 × noise, 0.008 × max |A|)\nin fit if |f| < min(0.46, 1.22 × highest strong frequency)",
-  );
+    "<p>위치를 맞췄으니 차수마다 어느 방향으로 얼마나 더해졌는지 비교할 수 있습니다. 여기서 음수도 의미가 있습니다. 단순히 신호가 약하다는 뜻이 아니라, 그 차수에서 기준 파형과 반대 부호로 더해졌다는 뜻입니다.</p>";
+  out += `<p>이 타일에서는 세기가 <b>${fmt(threshold)} DN</b>을 넘는 차수 ${ids.length}개로 어디까지 촘촘한 무늬를 읽을 수 있는지 판단합니다. 그 범위 안에서는 약하거나 0에 가까운 차수도 사용합니다. 모델이 큰 신호를 예측한 곳에서 실제 값이 0에 가깝다면 그 홀 폭은 관측과 맞지 않기 때문입니다.</p>`;
   out += facts([
-    [
-      "Strong threshold",
-      `${fmt(Math.max(4 * trace.noise, 0.008 * Math.max(...trace.freq.map((_, i) => mag(i)))))} DN`,
-    ],
-    ["Strong orders", ids.length],
-    ["Strongest reach", `${fmt(maxOrder)} cycles/px`],
-    ["Fit band edge", trace.include ? `${fmt(boundary)} cycles/px` : "Not reached"],
-    ["Fitted orders", trace.include ? count(trace.include) : "Not reached"],
+    ["강한 신호 기준", `> ${fmt(threshold)} DN`],
+    ["강한 차수", `${ids.length}개`],
+    ["강한 차수의 최고 주파수", ids.length ? `${fmt(maxOrder)} 회/px` : "없음"],
+    ["사용 주파수 상한", trace.include ? `${fmt(boundary)} 회/px` : "계산 전"],
+    ["모델에 쓸 차수", trace.include ? `${count(trace.include)}개` : "계산 전"],
   ]);
   out += plot(
     trace.freq.map((_, i) => [radius(i), trace.signed[i], trace.include?.[i] ? trace.signed[i] : null]),
-    "Frequency radius (cycles/px)",
-    "Signed signal (DN)",
-    "All orders",
-    "Inside fit band",
+    "주파수 크기 (회/px)",
+    "부호 있는 신호 (DN)",
+    "측정한 차수",
+    "적합 범위 안의 차수",
+  );
+  out +=
+    "<p>그래프 오른쪽일수록 반복 간격이 짧습니다. 주황 고리는 적합 범위에 든 차수입니다. 표에서 ‘강한 신호’와 ‘적합 범위’를 비교해 보세요.</p>";
+  out += fold(
+    "차수를 고르는 식",
+    formula(
+      "위치 보정 후 신호 S(f) = Re[A(f) × exp(+2πi f · d)]\n강한 차수의 조건은 |A| > max(4 × 잡음, 0.008 × 최대 |A|)\n적합 범위는 |f| < min(0.46, 1.22 × 강한 차수의 최고 주파수)",
+    ),
   );
   out += table(
-    ["(h, k)", "|f| (cy/px)", "|A| (DN)", "Signed (DN)", "Strong", "In fit"],
-    trace.freq.map((f, i) => [
+    ["차수 (h, k)", "|f| (회/px)", "세기 |A| (DN)", "부호 있는 값 (DN)", "강한 신호", "적합 범위"],
+    trace.freq.map((_, i) => [
       hk(i),
       fmt(radius(i)),
       fmt(mag(i)),
       fmt(trace.signed[i]),
-      trace.good[i] ? "Yes" : "No",
-      trace.include ? (trace.include[i] ? "Yes" : "No") : "—",
+      trace.good[i] ? "예" : "아니요",
+      trace.include ? (trace.include[i] ? "포함" : "제외") : "—",
     ]),
   );
   if (!trace.fit) out += traceMissing();
@@ -784,7 +849,7 @@ function plot(data, xlabel, ylabel, key1, key2) {
   const text = (x, y, s, align = "start") =>
     `<text x="${x}" y="${y}" text-anchor="${align}" font-size="11" fill="#415957">${esc(s)}</text>`;
   let svg =
-    `<svg class="plot" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(ylabel + " versus " + xlabel)}">` +
+    `<svg class="plot" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(xlabel + "에 따른 " + ylabel)}">` +
     text(10, 16, ylabel) +
     text((ox + ex) / 2, 201, xlabel, "middle");
   for (let i = 0; i < 4; i++) {
@@ -807,42 +872,69 @@ function plot(data, xlabel, ylabel, key1, key2) {
     `</svg><p class="legend"><i class="swatch" style="background:#117769"></i>${esc(key1)} <i class="swatch" style="border:2px solid #aa5d17"></i>${esc(key2)}</p>`
   );
 }
+function solverStop(message) {
+  if (message.includes("ftol") && message.includes("xtol"))
+    return "오차와 매개변수의 변화가 모두 허용치보다 작아 탐색을 마쳤습니다.";
+  if (message.includes("ftol")) return "오차의 변화가 허용치보다 작아 탐색을 마쳤습니다.";
+  if (message.includes("xtol")) return "매개변수의 변화가 허용치보다 작아 탐색을 마쳤습니다.";
+  if (message.includes("gtol")) return "오차 함수의 기울기가 허용치보다 작아 탐색을 마쳤습니다.";
+  if (message.includes("maximum number")) return "허용된 계산 횟수에 도달해 탐색을 마쳤습니다.";
+  return message;
+}
 function fitStep() {
   const f = trace.fit;
   if (!f) return traceMissing();
   const ids = indices(trace.include);
   let out =
-    "<p>Three starting sizes compete in a bounded nonlinear least-squares fit. The model predicts each signed order from opening geometry, directional blur, pixel integration and a fitted contrast gain.</p>";
-  out += formula(
-    "target = S / max |S| over included orders\nσ = max(noise / max |S|, 0.008)\nmodel = gain × aperture form factor × Gaussian transfer × pixel transfer\ncost = ½ Σ [(model − target) / σ]²",
-  );
+    "<p>작은 홀이 흐리게 찍혀도 영상에서 밝은 부분이 넓어 보일 수 있습니다. 그래서 폭과 흐림을 함께 바꿔 가며, 각 조합이 앞 단계의 차수들을 얼마나 잘 설명하는지 비교합니다. 흐림이 커지면 특히 촘촘한 무늬가 약해집니다. 홀 폭이 바뀌면 차수마다 신호가 약해지거나 부호가 바뀌는 위치도 달라질 수 있습니다.</p>";
+  out += `<p>서로 다른 폭 세 곳에서 계산을 시작해 오차가 가장 작은 결과를 골랐습니다. 이 타일에서 가장 잘 맞은 홀의 두 축은 <b>${fmt(f.width, 5)} × ${fmt(f.height, 5)} px</b>입니다. 이 값으로 CD를 보고할 수 있는지는 다음 단계에서 판정합니다.</p>`;
   out += facts([
-    ["Signal scale", `${fmt(f.scale)} DN`],
-    ["Normalized σ", fmt(f.error[0])],
-    ["Best start", `${f.winner + 1} of 3`],
-    ["Fitted axes", `${fmt(f.width)} × ${fmt(f.height)} px`],
-    ["Blur σ (x, y)", `${coordinate(row.blur_x_px, row.blur_y_px)} px`],
-    ["Gain", fmt(f.gain)],
+    ["정규화 기준", `${fmt(f.scale)} DN`],
+    ["오차 가중치의 분모 σ", fmt(f.error[0])],
+    ["선택한 시작점", `3개 중 ${f.winner + 1}번째`],
+    ["홀의 두 축", `${fmt(f.width)} × ${fmt(f.height)} px`],
+    ["영상 흐림 σ (x, y)", `${coordinate(row.blur_x_px, row.blur_y_px)} px`],
+    ["대비 배율", fmt(f.gain)],
   ]);
   out += plot(
     ids.map((i, j) => [radius(i), f.target[j], f.predicted[j]]),
-    "Frequency radius (cycles/px)",
-    "Normalized signed amplitude",
-    "Measured",
-    "Model",
+    "주파수 크기 (회/px)",
+    "정규화한 신호",
+    "측정값",
+    "모델 예측",
   );
-  out += formula(
-    (reg.shape === "square"
-      ? "form = sinc(w f∥) × sinc(h f⊥)"
-      : "z = π √[(w f∥)² + (h f⊥)²]; form = 2 J₁(z) / z") +
-      "\nGaussian = exp[−2π² ((σx fx)² + (σy fy)²)]\npixel = sinc(fx) × sinc(fy)",
+  const worst = f.residual.reduce(
+    (best, val, j) => (Math.abs(val) > Math.abs(f.residual[best]) ? j : best),
+    0,
   );
-  out +=
-    "<p>Frequencies parallel and perpendicular to the opening are rotated by its fitted orientation. Circles and squares share one size parameter. Bounds span 0.075–1.20 pitch for size, 0.004–0.35 pitch for each blur σ, and −2 to 4 for log gain.</p>";
+  out += `<p>같은 차수의 초록 점과 주황 고리가 겹칠수록 예측이 측정과 잘 맞습니다. 이 타일에서 차이가 가장 큰 차수는 <b>(${hk(ids[worst])})</b>입니다. 정규화한 측정값은 ${fmt(f.target[worst])}, 예측값은 ${fmt(f.predicted[worst])}입니다.</p>`;
   out += fold(
-    "Order-by-order model and residuals",
+    "모델이 한 차수의 신호를 예측하는 식",
+    "<p>먼저 모든 신호를 같은 기준으로 나눕니다. 홀의 모양과 폭이 만드는 신호에 영상 흐림, 한 픽셀 안에서 밝기가 평균되는 효과, 영상 대비를 차례로 반영합니다. 측정값과 예측값의 차이를 잔차라고 합니다.</p>" +
+      formula(
+        "측정값 = S / 적합 범위 내 최대 |S|\nσ = max(잡음 / 최대 |S|, 0.008)\n예측값 = 대비 배율 × 홀 모양 계수 × 흐림 계수 × 픽셀 계수\n비용 = ½ Σ [(예측값 − 측정값) / σ]²",
+      ) +
+      formula(
+        (reg.shape === "square"
+          ? "홀 모양 계수 = sinc(w f∥) × sinc(h f⊥)"
+          : "z = π √[(w f∥)² + (h f⊥)²]\n홀 모양 계수 = 2 J₁(z) / z") +
+          "\n흐림 계수 = exp[−2π² ((σx fx)² + (σy fy)²)]\n픽셀 계수 = sinc(fx) × sinc(fy)",
+      ) +
+      "<p>w와 h는 홀의 두 축 길이이고, f∥와 f⊥는 홀의 방향에 맞춰 나눈 주파수 성분입니다. 원과 정사각형은 두 축의 길이를 같게 둡니다. 탐색 범위는 크기가 피치의 0.075~1.20배, 각 방향의 흐림 σ가 피치의 0.004~0.35배, 대비 배율의 자연로그가 −2~4입니다.</p>",
+  );
+  out += fold(
+    "차수별 예측값과 잔차",
     table(
-      ["(h, k)", "Target", "Aperture", "Gaussian", "Pixel", "Model", "Model − target", "Residual / σ"],
+      [
+        "차수 (h, k)",
+        "측정값",
+        "홀 모양 계수",
+        "흐림 계수",
+        "픽셀 계수",
+        "예측값",
+        "예측 − 측정",
+        "잔차 / σ",
+      ],
       ids.map((i, j) => [
         hk(i),
         ...[
@@ -857,18 +949,18 @@ function fitStep() {
       ]),
     ),
   );
-  const sizeLabels = reg.shape === "ellipse" ? ["Width", "Height"] : ["Size"];
+  const sizeLabels = reg.shape === "ellipse" ? ["폭", "높이"] : ["크기"];
   out += fold(
-    "Which orders distinguish size from blur?",
-    "<p>Each derivative gives the change in a weighted residual per unit change in a fit parameter. Size and blur are fractions of pitch. The last columns remove the part of each size derivative that blur and log gain could explain.</p>" +
+    "어떤 차수가 크기와 흐림을 구분하는가?",
+    "<p>표의 각 열은 한 변수를 조금 바꿨을 때 그 차수의 가중 잔차가 얼마나 변하는지 보여 줍니다. 크기와 흐림의 단위는 피치의 배수입니다. 마지막 열들은 흐림과 대비를 조절해도 설명할 수 없는 크기 변화를 나타냅니다. 이 값들이 모두 0에 가까우면 신호만으로 크기를 정하기 어렵습니다.</p>" +
       table(
         [
-          "(h, k)",
+          "차수 (h, k)",
           ...sizeLabels,
-          "Blur x",
-          "Blur y",
-          "Log gain",
-          ...sizeLabels.map((s) => s + " after projection"),
+          "x 흐림",
+          "y 흐림",
+          "로그 대비",
+          ...sizeLabels.map((s) => s + " 고유 성분"),
         ],
         ids.map((i, j) => [
           hk(i),
@@ -877,100 +969,120 @@ function fitStep() {
         ]),
       ),
   );
-  out += "<h3>Optimizer evaluations</h3>";
-  for (const [i, run] of f.starts.entries()) {
+  out += "<h3>세 시작점에서 시도한 값</h3>";
+  for (const [i, run] of f.starts.entries())
     out += fold(
-      `Start ${i + 1} · cost ${fmt(run.cost, 6)}${i === f.winner ? " · selected" : ""}`,
-      `<p>${esc(run.message)} Each row is one evaluated trial point.</p>` +
+      `시작점 ${i + 1} · 최종 비용 ${fmt(run.cost, 6)}${i === f.winner ? " · 선택됨" : ""}`,
+      `<p>${esc(solverStop(run.message))} 각 행은 실제로 평가한 조합 하나입니다.</p>` +
         table(
-          ["Trial", "Width (px)", "Height (px)", "σx (px)", "σy (px)", "Gain", "Cost"],
+          ["시도", "폭 (px)", "높이 (px)", "σx (px)", "σy (px)", "대비 배율", "비용"],
           run.evaluations.map((r, j) => [j + 1, ...r.map((v) => fmt(v, 6))]),
         ),
     );
-  }
   return out;
 }
 function gates() {
   const t = trace;
   const rows = [];
   function add(name, val, limit, pass) {
-    rows.push([name, val, limit, pass ? "Pass" : "Fail"]);
+    rows.push([name, val, limit, pass ? "통과" : "미통과"]);
   }
   add(
-    "Native footprint",
+    "타일의 픽셀 범위",
     `${vector(t.lo)} → ${vector(t.hi)}`,
-    "Inside image",
+    "이미지 안",
     t.lo.every((x) => x >= 0) && t.hi[0] <= width && t.hi[1] <= height,
   );
   if (row.status === "incomplete_native_footprint") return rows;
-  add("Pattern population", row.n_sites, `≥ ${fmt(t.minimum_sites, 6)}`, row.n_sites >= t.minimum_sites);
+  add("타일 안의 홀 수", row.n_sites, `≥ ${fmt(t.minimum_sites, 6)}`, row.n_sites >= t.minimum_sites);
   add(
-    "Tile span",
+    "타일의 짧은 변",
     Math.min(t.hi[0] - t.lo[0], t.hi[1] - t.lo[1]) + " px",
     `≥ ${fmt(5 * reg.pitch)} px`,
     Math.min(t.hi[0] - t.lo[0], t.hi[1] - t.lo[1]) >= 5 * reg.pitch,
   );
   if (row.status === "insufficient_pattern_coverage") return rows;
-  add("Candidate orders", t.freq.length, "≥ 5", t.freq.length >= 5);
+  add("측정할 수 있는 차수 수", t.freq.length, "≥ 5", t.freq.length >= 5);
   if (!t.fundamental) return rows;
-  add("Fundamentals", count(t.fundamental), "≥ 2", count(t.fundamental) >= 2);
-  add("Independent directions", t.rank, "2", t.rank === 2);
+  add("기본 차수 수", count(t.fundamental), "≥ 2", count(t.fundamental) >= 2);
+  add("독립된 방향 수", t.rank, "2", t.rank === 2);
   if (!t.displacement) return rows;
   add(
-    "Displacement",
+    "위치 보정 거리",
     `${fmt(Math.hypot(...t.displacement))} px`,
     `≤ ${fmt(0.35 * reg.pitch)} px`,
     Math.hypot(...t.displacement) <= 0.35 * reg.pitch,
   );
-  add("Phase RMS", fmt(t.phase_rms), "≤ 0.18 rad", t.phase_rms <= 0.18);
+  add("보정 후 위상 오차(RMS)", fmt(t.phase_rms), "≤ 0.18 rad", t.phase_rms <= 0.18);
   if (row.phase_status !== "ok") return rows;
-  add("Opening shape", reg.shape, "Resolved or supplied", reg.shape !== "ambiguous");
+  add("홀 모양", human(reg.shape), "판별 또는 사용자 지정", reg.shape !== "ambiguous");
   if (!t.good) return rows;
   const min = reg.shape === "ellipse" ? 7 : 5,
     reach = Math.max(...indices(t.good).map(radius));
-  add("Strong order count", count(t.good), `≥ ${min}`, count(t.good) >= min);
+  add("강한 차수 수", count(t.good), `≥ ${min}`, count(t.good) >= min);
   if (count(t.good) >= min)
-    add("Strong order reach", fmt(reach), `≥ ${fmt(1.8 / reg.pitch)} cy/px`, reach >= 1.8 / reg.pitch);
+    add("강한 차수의 최고 주파수", fmt(reach), `≥ ${fmt(1.8 / reg.pitch)} 회/px`, reach >= 1.8 / reg.pitch);
   if (!t.include) return rows;
-  add("Orders inside fit band", count(t.include), "≥ 6", count(t.include) >= 6);
+  add("적합 범위에 든 차수 수", count(t.include), "≥ 6", count(t.include) >= 6);
   if (!t.fit) return rows;
-  add("Optimizer", t.fit.success ? "Converged" : "Failed", "Converged", t.fit.success);
-  add("CD bound", t.fit.cd_at_bound ? "Active" : "Interior", "Interior", !t.fit.cd_at_bound);
-  add("Jacobian condition", fmt(row.condition), "≤ 10,000", row.condition !== null && row.condition <= 1e4);
-  add("Projected size sensitivity", fmt(t.fit.sensitivity), "≥ 7", t.fit.sensitivity >= 7);
-  add("Normalized model RMS", fmt(row.fit_rms), "≤ 0.095", row.fit_rms <= 0.095);
+  add("최적화 종료 상태", t.fit.success ? "수렴" : "실패", "수렴", t.fit.success);
+  add(
+    "추정한 크기의 위치",
+    t.fit.cd_at_bound ? "탐색 경계에 닿음" : "탐색 범위 안쪽",
+    "탐색 범위 안쪽",
+    !t.fit.cd_at_bound,
+  );
+  add("변수 구분의 조건수", fmt(row.condition), "≤ 10,000", row.condition !== null && row.condition <= 1e4);
+  add("크기 고유 민감도", fmt(t.fit.sensitivity), "≥ 7", t.fit.sensitivity >= 7);
+  add("정규화한 모델 오차(RMS)", fmt(row.fit_rms), "≤ 0.095", row.fit_rms <= 0.095);
   return rows;
 }
 function qualificationStep() {
   if (!row) return traceMissing();
+  const checks = gates();
   let out = "";
   if (row.status === "ok") {
     const nm = study.pixel_nm === null ? "" : ` · ${fmt(row.cd_px * study.pixel_nm, 5)} nm`;
-    out += `<div class="result">${fmt(row.cd_px, 6)} px${nm}</div><p>This tile’s effective opening CD is the larger fitted aperture axis. The model pools the periodic response of ${row.n_sites} detected sites. Select <b>Hole detail</b> to inspect the fitted aperture at individual lattice positions.</p>`;
+    const dimension = { square: "정사각형 한 변의 길이", circle: "원의 지름", ellipse: "타원의 긴 지름" }[
+      reg.shape
+    ];
+    out += `<div class="result">${fmt(row.cd_px, 6)} px${nm}</div><p>이 값은 타일 안의 홀 <b>${row.n_sites}개</b>가 함께 만든 반복 신호에 가장 잘 맞는 <b>${dimension}</b>입니다. 이 타일을 대표하는 치수(CD) 하나를 산출했습니다.</p>`;
+    out +=
+      "<p><b>홀 확대</b>를 누르고 <b>모델 윤곽</b>을 켰다 꺼 보세요. 주황 윤곽은 타일에서 구한 같은 크기를 각 격자 위치에 그린 것입니다. 한 홀에서만 어긋나는지, 여러 홀에서 같은 방향으로 어긋나는지 살펴보세요.</p>";
     out += facts([
-      ["Width along aperture axis", `${fmt(row.cd_x_px, 6)} px`],
-      ["Perpendicular width", `${fmt(row.cd_y_px, 6)} px`],
-      ["Area-equivalent diameter", `${fmt(row.area_diameter_px, 6)} px`],
-      ["Pixel pitch", study.pixel_nm === null ? "Unspecified" : `${fmt(study.pixel_nm)} nm/px`],
+      ["홀의 첫 번째 축", `${fmt(row.cd_x_px, 6)} px`],
+      ["그에 수직인 축", `${fmt(row.cd_y_px, 6)} px`],
+      ["같은 면적을 갖는 원의 지름", `${fmt(row.area_diameter_px, 6)} px`],
+      ["한 픽셀의 실제 길이", study.pixel_nm === null ? "미입력" : `${fmt(study.pixel_nm)} nm/px`],
     ]);
     out += formula(
-      `CD = max(width, height)\narea-equivalent diameter = ${reg.shape === "square" ? "2 √(width × height / π)" : "√(width × height)"}${study.pixel_nm === null ? "" : `\n${fmt(row.cd_px, 7)} px × ${study.pixel_nm} nm/px = ${fmt(row.cd_px * study.pixel_nm, 7)} nm`}`,
+      `CD = 두 축 중 큰 값 = max(${fmt(row.cd_x_px, 6)}, ${fmt(row.cd_y_px, 6)}) px\n면적 환산 지름 = ${reg.shape === "square" ? "2 √(폭 × 높이 / π)" : "√(폭 × 높이)"}${study.pixel_nm === null ? "" : `\n실제 단위로 환산 = ${fmt(row.cd_px, 7)} px × ${study.pixel_nm} nm/px = ${fmt(row.cd_px * study.pixel_nm, 7)} nm`}`,
     );
-  } else out += note(`CD withheld · ${human(row.status)}`);
-  out += "<h3>Qualification checks</h3>" + table(["Check", "Measured", "Limit", "Result"], gates());
+    if (study.pixel_nm === null) out += "<p>픽셀 크기를 입력하면 같은 CD를 nm로도 볼 수 있습니다.</p>";
+  } else {
+    out += note(`CD 산출 보류 · ${human(row.status)}`);
+    const failed = checks.filter(([, , , result]) => result === "미통과");
+    if (failed.length) {
+      const [name, value, limit] = failed[0];
+      out += `<p>처음 통과하지 못한 항목은 <b>${esc(name)}</b>입니다. 이 타일의 값은 <b>${esc(value)}</b>이고 통과 기준은 <b>${esc(limit)}</b>입니다. 아래 표에는 실제로 확인한 단계까지의 값이 나옵니다.</p>`;
+    }
+  }
   out +=
-    "<p>The condition number uses column-normalized fit derivatives. Projected sensitivity measures how much size information survives after allowing blur and gain to change. A high condition number, weak sensitivity or poor model agreement can withhold the CD.</p>";
+    "<h3>CD를 보고할 근거가 충분한가요?</h3>" +
+    table(["확인 항목", "이 타일의 값", "통과 기준", "판정"], checks);
+  out +=
+    "<p>‘모델 오차’는 예측이 실제 신호와 얼마나 가까운지 보여 줍니다. 오차가 작아도 다른 폭과 흐림이 비슷한 신호를 만들 수 있습니다. ‘조건수’가 너무 크거나 ‘크기 고유 민감도’가 너무 작으면 폭 하나를 안정적으로 정하기 어려워 CD 산출을 보류합니다.</p>";
   const reasons = new Map();
   for (const t of tiles) reasons.set(t.status, (reasons.get(t.status) || 0) + 1);
   out += fold(
-    "Outcomes across the field",
+    "전체 이미지의 타일 판정",
     table(
-      ["Status", "Tiles"],
+      ["판정", "타일 수"],
       [...reasons].map(([k, v]) => [human(k), v]),
     ),
   );
   out +=
-    "<p>One image can reveal weak orders, phase errors and size–blur ambiguity. Establishing physical accuracy requires independently measured openings. Repeat images are needed to assess repeatability.</p>";
+    "<p>통과는 이 영상에서 해당 모델로 CD를 구할 근거가 충분하다는 뜻입니다. 실제 치수와의 오차는 독립적으로 측정한 홀과 비교하고, 반복 측정 시 편차는 같은 영역을 여러 번 촬영해 확인할 수 있습니다.</p>";
   return out;
 }
 const panes = [
@@ -998,7 +1110,8 @@ function setLayer(mode) {
   $("layer").value = mode;
   $("layerhint").textContent = layerHints[mode];
   if (study.white_is_zero && mode === "raw")
-    $("layerhint").textContent += " This WhiteIsZero TIFF is inverted for bright-opening analysis. The readout shows both DN conventions.";
+    $("layerhint").textContent +=
+      " 이 TIFF는 0이 흰색이므로 밝은 홀의 분석값이 커지도록 반전했습니다. 픽셀을 가리키면 저장값과 분석값을 함께 볼 수 있습니다.";
   $("stretch").disabled = mode !== "raw";
   requestDraw();
 }
@@ -1015,8 +1128,8 @@ function chooseTile(idx, recenter) {
   $("region").value = String(regionIndex);
   $("tile").value = String(idx);
   $("selection").textContent = row
-    ? `${row.n_sites} sites · ${human(row.status)}${row.status === "ok" ? ` · CD ${fmt(row.cd_px, 5)} px` : ""}`
-    : "No complete tiles";
+    ? `홀 ${row.n_sites}개 · ${human(row.status)}${row.status === "ok" ? ` · CD ${fmt(row.cd_px, 5)} px` : ""}`
+    : "완전한 타일 없음";
   $("focus").disabled = !row;
   $("detail").disabled = !reg;
   $("outlines").disabled = row?.status !== "ok";
@@ -1030,7 +1143,7 @@ function populateTiles() {
   $("tile").replaceChildren(
     ...ids.map((i) => new Option(`(${tiles[i].tile_i}, ${tiles[i].tile_j}) · ${human(tiles[i].status)}`, i)),
   );
-  if (!ids.length) $("tile").add(new Option("None", -1));
+  if (!ids.length) $("tile").add(new Option("없음", -1));
   $("tile").disabled = !ids.length;
   return ids;
 }
@@ -1073,14 +1186,14 @@ function holeDetail() {
   fitBox(target[0] - 2 * p, target[1] - 2 * p, 4 * p, 4 * p);
 }
 $("source").textContent =
-  `${study.file} · Page ${study.page} · ${width.toLocaleString()} × ${height.toLocaleString()} px · ${study.bits}-bit grayscale${study.origin ? " · " + study.origin : ""}`;
+  `${study.file} · 페이지 ${study.page} (0부터 시작) · ${width.toLocaleString()} × ${height.toLocaleString()} px · ${study.bits}비트 흑백${study.origin ? " · " + human(study.origin) : ""}`;
 $("yield").textContent = `${tiles.filter((t) => t.status === "ok").length} / ${tiles.length}`;
 $("foot").textContent =
-  `${tileSide} × ${tileSide} px tiles start at the image’s upper-left pixel boundary. Green borders mark qualified CDs, amber marks rejected tiles and white marks the selection. Unboxed margins and region fragments have no complete tile.`;
+  `왼쪽 위 픽셀부터 ${tileSide} × ${tileSide} px씩 나눠 타일 하나당 CD 하나를 구합니다. 초록 테두리는 CD 산출, 주황 테두리는 판정 보류, 흰 테두리는 현재 선택입니다. 테두리가 없는 여백이나 영역 경계에는 온전한 타일이 들어가지 않습니다.`;
 for (const [v, name] of Object.entries(layerNames)) $("layer").add(new Option(name, v));
-regions.forEach((r, i) => $("region").add(new Option(`${r.id + 1} · ${r.shape}`, i)));
+regions.forEach((r, i) => $("region").add(new Option(`${r.id + 1} · ${human(r.shape)}`, i)));
 if (!regions.length) {
-  $("region").add(new Option("None", 0));
+  $("region").add(new Option("없음", 0));
   $("region").disabled = true;
 }
 steps.forEach((s, i) => $("stage").add(new Option(`${i + 1} / ${steps.length}   ${s}`, i)));
