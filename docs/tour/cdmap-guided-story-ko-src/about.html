@@ -1,0 +1,54 @@
+    <p>설명은 이 저장소의 코드와 문서(README.md, docs/actis-data.md, docs/metrology.md)를 2026년 11월 27일 커밋 기준으로 읽고 쓴 것입니다. 스캔 폴더의 구조와 stripe 방향은 사용자가 알려 준 내용이고, ACTIS A150 장비에 관한 내용은 Lasertec의 제품 페이지와 2019년 학회 논문에서 왔습니다.</p>
+
+    <h3>일곱 방법 한눈에</h3>
+    <div class="st-tbl-wrap">
+      <table class="st-tbl">
+        <thead><tr><th scope="col">방법</th><th scope="col">재는 것</th><th scope="col">단위</th><th scope="col">블러</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">raw</th><td>타일 전체의 평균 밝기</td><td>DN</td><td>쓰지 않음</td></tr>
+          <tr><th scope="row">flux</th><td>pitch/2 원 안의 빛의 합</td><td>DN·px²</td><td>쓰지 않음</td></tr>
+          <tr><th scope="row">contour</th><td>윤곽선 안 넓이에서 구한 크기</td><td>px</td><td>쓰지 않음</td></tr>
+          <tr><th scope="row">pooled</th><td>점유율의 합에서 구한 크기</td><td>px</td><td>쓰지 않음</td></tr>
+          <tr><th scope="row">model</th><td>템플릿을 6번 고쳐 맞춘 폭</td><td>px</td><td>페이지마다 영상에서</td></tr>
+          <tr><th scope="row">differential</th><td>템플릿을 1번 고친 폭</td><td>px</td><td>페이지마다 영상에서</td></tr>
+          <tr><th scope="row">harmonic</th><td>격자 차수에 맞춘 폭</td><td>px</td><td>타일마다 함께 맞춤</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>contour와 pooled는 면적을 크기로 바꿔 냅니다. 원형 홀은 넓이가 같은 원의 지름, 정사각형 홀은 한 변, 타원 홀은 긴 지름입니다.</p>
+
+    <h3>값을 내지 않는 경우</h3>
+    <ul>
+      <li><strong>raw</strong>: 늘 값을 냅니다.</li>
+      <li><strong>flux</strong>: SNR이 3.5 미만이거나 빛의 중심이 seed에서 pitch의 4분의 1보다 멀 때.</li>
+      <li><strong>contour</strong>: 경계를 찾은 선이 94% 미만일 때.</li>
+      <li><strong>pooled</strong>: 대비가 테두리 잡음의 3.5배 미만이거나, 테두리에 걸린 몫이 3.5%를 넘을 때.</li>
+      <li><strong>model, differential</strong>: 그 페이지의 블러를 정하지 못했거나 RMSE가 0.16을 넘을 때.</li>
+      <li><strong>harmonic</strong>: 잡음보다 큰 차수가 모자라거나 맞춘 결과가 불안정할 때.</li>
+    </ul>
+
+    <h3>그림과 수치에 대해</h3>
+    <ul>
+      <li>3D 모델은 데이터가 지나는 단계를 작업대로 그린 것이며 장비나 컴퓨터를 본뜬 것이 아닙니다. 작업대마다 축척이 다르고, 각 장의 메모에 그 장의 축척을 적었습니다.</li>
+      <li>받침대 위의 픽셀과 그 값은 실제 스캔이 아니라 흐린 원으로 계산한 합성 타일입니다. 저장소의 시험 설정을 따라 21 nm/px에서 지름 3.81 px(80 nm), pitch 6.77 px, 블러 0.9 px로 계산했습니다. 80 nm는 Lasertec이 발표한 예에서 온 값이며 사용자의 마스크 값이 아닙니다.</li>
+      <li>이름표의 합, 크기, 면적, 폭은 그 합성 타일에서 계산한 값이고, 사분면의 상관계수, seam의 상관계수, RMSE 막대, bin 판의 기둥 높이는 지어낸 예시 값입니다.</li>
+      <li>시간(합친 페이지 한 장에 0.33초, 64 MB 묶음 읽기)과 블러 단계 실험의 변화율은 README에 기록된 합성 데이터 측정값입니다(2026-11, RTX 4060 Ti). 실제 스캔에서 잰 값은 아직 없습니다.</li>
+      <li>21 nm/px는 흔한 값일 뿐이며, 실제 측정은 스캔마다 header.xml에서 픽셀 크기를 읽습니다. 21 nm로 계산한 크기(476 px 타일, 5,408열에 타일 11개)는 예입니다.</li>
+      <li>마스크 위의 패턴 배치와 긴 영상의 선, 패드, 빈 곳의 위치는 지어낸 것입니다.</li>
+    </ul>
+
+    <h3>아직 확인하지 않은 것</h3>
+    <ul>
+      <li>이웃한 board가 모든 seam에서 정확히 32열을 겹치는지, board들의 gain과 dark level이 같은지.</li>
+      <li>페이지가 끊기거나 겹치지 않고 이어지는지.</li>
+      <li>기준 페이지 하나가 뒤집혀 저장된 짝수 stripe에서도 홀수 stripe만큼 잘 맞는지.</li>
+      <li>일곱 방법 중 어느 것이 마스크의 실제 CD를 가장 잘 따르는지. 같은 자리를 CD-SEM이나 AFM으로 잰 값과 비교해야 합니다.</li>
+    </ul>
+
+    <h3>줄이거나 과장한 것</h3>
+    <ul>
+      <li>stripe는 여덟 개만, 실제보다 훨씬 넓게 그렸습니다. segment는 페이지 네 장, 타일 한 변의 홀은 약 70개 대신 12개로 줄였습니다.</li>
+      <li>board가 공유하는 32열의 띠와 타일 가장자리의 86열은 보이도록 넓게 그렸습니다.</li>
+      <li>색은 모델, 확대 그림, 이름표에서 같은 뜻입니다. 흰색에서 회색은 밝기(DN), 하늘색은 기준 페이지, 민트색은 통과, 빨간색은 탈락입니다. 금색은 따라가는 타일 T와 홀 A, 보라색은 방법이 재는 것, 주황색은 블러, 청록색은 장비의 기하, 회청색은 배경과 어두운 값입니다.</li>
+      <li>움직임의 빠르기는 실제와 관계가 없습니다.</li>
+    </ul>

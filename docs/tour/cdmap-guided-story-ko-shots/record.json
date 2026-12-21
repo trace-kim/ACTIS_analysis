@@ -1,0 +1,202 @@
+{
+ "bar": {
+  "dir": "bar",
+  "sheets": [
+   "sheet-01.png",
+   "sheet-02.png"
+  ],
+  "time": "2026-12-04T01:28:17.807Z"
+ },
+ "shots": {
+  "1440x900|2|intro": {
+   "fp": "bb6e9eb4aea4",
+   "motion": true,
+   "time": "2026-12-04T03:11:56.057Z"
+  },
+  "1440x900|2|scan": {
+   "fp": "3291c98ceb76",
+   "motion": true,
+   "time": "2026-12-04T03:14:58.312Z"
+  },
+  "1440x900|2|merge": {
+   "fp": "5508741185b2",
+   "motion": true,
+   "time": "2026-12-04T03:14:58.312Z"
+  },
+  "1440x900|2|tiles": {
+   "fp": "2d0052a2ea2f",
+   "motion": true,
+   "time": "2026-12-04T03:11:56.057Z"
+  },
+  "1440x900|2|screen": {
+   "fp": "59dd7b51dd6a",
+   "motion": true,
+   "time": "2026-12-04T03:11:56.057Z"
+  },
+  "1440x900|2|raw": {
+   "fp": "ddec61096646",
+   "motion": true,
+   "time": "2026-12-04T03:11:56.057Z"
+  },
+  "1440x900|2|flux": {
+   "fp": "e5ee9771b273",
+   "motion": true,
+   "time": "2026-12-04T03:14:58.312Z"
+  },
+  "1440x900|2|contour": {
+   "fp": "cdf698186ca4",
+   "motion": true,
+   "time": "2026-12-04T03:14:58.312Z"
+  },
+  "1440x900|2|pooled": {
+   "fp": "1077ce4176c4",
+   "motion": true,
+   "time": "2026-12-04T03:14:58.312Z"
+  },
+  "1440x900|2|fit": {
+   "fp": "74884c326190",
+   "motion": true,
+   "time": "2026-12-04T03:14:58.312Z"
+  },
+  "1440x900|2|harmonic": {
+   "fp": "1c991cb193f0",
+   "motion": true,
+   "time": "2026-12-04T03:14:58.312Z"
+  },
+  "1440x900|2|bins": {
+   "fp": "1481690443ac",
+   "motion": true,
+   "time": "2026-12-04T03:14:58.312Z"
+  },
+  "1440x900|2|recap": {
+   "fp": "b7a71688e472",
+   "motion": true,
+   "time": "2026-12-04T03:14:58.312Z"
+  },
+  "1440x900|2|lattice": {
+   "fp": "a33df8bd792d",
+   "motion": false,
+   "time": "2026-12-04T03:11:56.057Z"
+  },
+  "1440x900|2|shift": {
+   "fp": "2c940bcc66f7",
+   "motion": false,
+   "time": "2026-12-04T03:11:56.057Z"
+  },
+  "1440x900|2|dense": {
+   "fp": "f38aa6fe97dd",
+   "motion": false,
+   "time": "2026-12-04T03:11:56.057Z"
+  },
+  "1440x900|2|blur": {
+   "fp": "02d55185ab11",
+   "motion": false,
+   "time": "2026-12-04T03:11:56.057Z"
+  },
+  "1440x900|2|orders": {
+   "fp": "a86013b13507",
+   "motion": false,
+   "time": "2026-12-04T03:11:56.057Z"
+  },
+  "1440x900|2|runs": {
+   "fp": "96f1466ee4e1",
+   "motion": false,
+   "time": "2026-12-04T03:11:56.057Z"
+  },
+  "1440x900|2|mapnext": {
+   "fp": "b76c0ea3e4e6",
+   "motion": false,
+   "time": "2026-12-04T03:11:56.057Z"
+  },
+  "1024x768|2|merge": {
+   "fp": "85cdaec0f264",
+   "motion": false,
+   "time": "2026-12-04T03:05:10.864Z"
+  },
+  "1024x768|2|screen": {
+   "fp": "59dd7b51dd6a",
+   "motion": false,
+   "time": "2026-12-04T03:03:16.435Z"
+  },
+  "1024x768|2|contour": {
+   "fp": "cdf698186ca4",
+   "motion": false,
+   "time": "2026-12-04T03:05:10.864Z"
+  },
+  "1024x768|2|harmonic": {
+   "fp": "1c991cb193f0",
+   "motion": false,
+   "time": "2026-12-04T03:03:16.435Z"
+  },
+  "1024x768|2|lattice": {
+   "fp": "a33df8bd792d",
+   "motion": false,
+   "time": "2026-12-04T03:03:16.435Z"
+  },
+  "1024x768|2|dense": {
+   "fp": "f38aa6fe97dd",
+   "motion": false,
+   "time": "2026-12-04T03:03:16.435Z"
+  },
+  "390x844|2|merge": {
+   "fp": "85cdaec0f264",
+   "motion": false,
+   "time": "2026-12-04T03:05:18.820Z"
+  }
+ },
+ "walks": {
+  "1440x900|2": {
+   "page": "285e61a2b515",
+   "steps": [
+    "intro",
+    "scan",
+    "merge",
+    "tiles",
+    "screen",
+    "raw",
+    "flux",
+    "contour",
+    "pooled",
+    "fit",
+    "harmonic",
+    "bins",
+    "recap",
+    "lattice",
+    "shift",
+    "dense",
+    "blur",
+    "orders",
+    "runs",
+    "mapnext"
+   ],
+   "time": "2026-12-04T03:11:56.057Z"
+  }
+ },
+ "audits": {
+  "1440x900|2": {
+   "page": "285e61a2b515",
+   "findings": 9,
+   "time": "2026-12-04T03:12:08.350Z"
+  },
+  "1366x657|2": {
+   "page": "285e61a2b515",
+   "findings": 1,
+   "time": "2026-12-04T03:12:15.968Z"
+  },
+  "1024x768|2": {
+   "page": "285e61a2b515",
+   "findings": 1,
+   "time": "2026-12-04T03:12:23.518Z"
+  },
+  "390x844|2": {
+   "page": "285e61a2b515",
+   "findings": 0,
+   "time": "2026-12-04T03:12:31.279Z"
+  },
+  "500x844|2": {
+   "page": "979a8e58127d",
+   "findings": 1,
+   "time": "2026-12-04T03:04:52.528Z"
+  }
+ }
+}

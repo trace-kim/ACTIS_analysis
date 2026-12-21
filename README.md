@@ -2,6 +2,8 @@
 
 Measure apparent hole dimensions and relative placement in eight 16-bit grayscale PNGs acquired over the same EUV mask area. The benchmark compares raw brightness, local contours, a pixel-integrated aperture model, a differential fit, integrated intensity, lattice harmonics and pooled aperture moments. It discovers square or staggered arrays and estimates hole shape and orientation directly from the images.
 
+Open the [interactive method atlas](docs/methods.html) in a browser for a step-by-step guide to all seven methods, with worked examples from eight synthetic acquisitions.
+
 ## Run on Windows
 
 Use a Python 3.10+ environment. These PowerShell commands use a repository-local interpreter and work without activating it.
