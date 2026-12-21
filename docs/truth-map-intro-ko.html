@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>0°와 90° 스캔으로 CD 맵 구하기</title>
+<meta name="claude:search" content="같은 마스크 영역을 0°와 90°로 잰 두 스캔에서 stripe offset을 구해 빼고 참값 CD 맵을 얻는 방법을 설명하는 짧은 기술 문서다. 손으로 확인할 수 있는 3 × 3 숫자 예제, 시뮬레이션 맵 그림, 식, 절차와 Python 코드가 있다. 흰 바탕에 검은 글씨의 한 단 문서다.">
+<style>
+:root { color-scheme: light; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: #ffffff; color: #1a1a1a;
+  font-family: "Segoe UI", "Malgun Gothic", system-ui, sans-serif; font-size: 17px; line-height: 1.65; }
+main { max-width: 900px; margin: 0 auto; padding: 36px 28px 90px; }
+:lang(ko) { word-break: keep-all; }
+h1 { font-size: 30px; font-weight: 600; line-height: 1.3; margin: 0 0 8px; }
+h2 { font-size: 22px; font-weight: 600; line-height: 1.35; margin: 48px 0 12px; padding-top: 18px; border-top: 1px solid #cccccc; }
+h3 { font-size: 18px; font-weight: 600; margin: 30px 0 6px; }
+p { margin: 10px 0; }
+ul, ol { margin: 10px 0; padding-left: 26px; }
+li { margin: 6px 0; }
+b { font-weight: 600; }
+var { font-family: Cambria, "Times New Roman", serif; font-style: italic; font-size: 1.07em; }
+.eq { display: flex; align-items: baseline; margin: 14px 0 14px 28px; font-size: 18px; }
+.eq .body { flex: 1; }
+.eq .no { color: #666666; font-size: 15.5px; padding-left: 16px; }
+.mx { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 16px 0 18px 28px; }
+.m .cap { font-size: 15px; margin-bottom: 5px; white-space: nowrap; }
+.op { font-size: 24px; padding-top: 22px; color: #333333; }
+table { border-collapse: collapse; }
+.m td, .m th { border: 1px solid #bdbdbd; width: 44px; height: 34px; padding: 0 4px; text-align: center;
+  font-variant-numeric: tabular-nums; font-size: 17px; }
+.m th { font-weight: 400; background: #f0f0f0; color: #555555; font-size: 15px; }
+.m th.wide { width: auto; padding: 0 8px; white-space: nowrap; }
+.m .off td { background: #f3f3f3; }
+.m td.hi { background: #fff0b3; }
+.m .sub td { width: auto; padding: 0 12px; white-space: nowrap; }
+figure { margin: 22px 0 24px; }
+figure img { display: block; max-width: 100%; height: auto; }
+figcaption { font-size: 15.5px; color: #333333; margin-top: 8px; }
+.note { font-size: 15.5px; color: #444444; }
+pre { background: #f6f6f6; border: 1px solid #dddddd; padding: 14px 16px; overflow-x: auto;
+  font-family: Consolas, "Cascadia Mono", monospace; font-size: 14px; line-height: 1.5; }
+code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 0.9em; }
+/* 960 px보다 좁은 화면은 960 px 너비로 짠 페이지를 화면 너비로 줄여서 보여 준다. 아래 script가 class와 배율을 정한다. */
+html.fit { overflow-x: hidden; }
+html.fit body { position: relative; }
+html.fit #page { position: absolute; left: 0; top: 0; width: 960px; transform-origin: 0 0; transform: scale(var(--fit, 1)); }
+@media print { html.fit body { height: auto !important; } html.fit #page { position: static; width: auto; transform: none; } }
+</style>
+<script>
+// A screen narrower than 960 px (a phone, a narrow window) gets the desktop page: laid out 960 px wide and shrunk
+// to the screen's width. The page may be shown in a frame, which ignores a viewport meta, so it scales itself.
+(function () {
+  var root = document.documentElement, scale = 0, high = '';
+  function fit() {
+    var page = document.getElementById('page');
+    var wide = root.clientWidth || window.innerWidth;
+    var narrow = wide < 960;
+    var place = scale ? window.pageYOffset / scale : 0;
+    if (narrow !== root.classList.contains('fit')) root.classList.toggle('fit', narrow);
+    var next = narrow ? wide / 960 : 1;
+    if (next !== scale) root.style.setProperty('--fit', String(next));
+    if (page) {
+      var h = narrow ? Math.ceil(page.offsetHeight * next) + 'px' : '';
+      if (h !== high) { high = h; document.body.style.height = h; }
+    }
+    if (next !== scale) { scale = next; if (place > 0) window.scrollTo(0, Math.round(place * next)); }
+  }
+  fit();
+  window.addEventListener('resize', fit);
+  window.addEventListener('load', fit);
+  document.addEventListener('DOMContentLoaded', function () {
+    fit();
+    if (window.ResizeObserver) new ResizeObserver(fit).observe(document.getElementById('page'));
+  });
+})();
+</script>
+</head>
+<body>
+<div id="page">
+<main>
+<h1>0°와 90° 스캔으로 CD 맵 구하기</h1>
+
+<h2>1. stripe offset과 median subtraction</h2>
+
+<p>스캔 하나의 CD 맵에는 stripe마다 offset이 있다. 한 stripe 안의 모든 셀에 같은 수가 더해져 있다. 이 수는 stripe마다 다르고, 값을 모른다. 그래서 맵에 stripe 폭의 띠가 생긴다(그림 1 가운데).</p>
+
+<p>stripe마다 median을 빼면 띠는 없어진다. 그러나 stripe 사이의 실제 CD 차이도 함께 없어진다. 예를 들어 참값이 stripe 1에서 1, 2, 3이고 stripe 2에서 3, 4, 5라고 하자. stripe 2가 모든 자리에서 2 크다. 두 stripe의 median은 2와 4다. median을 빼면</p>
+<ul>
+<li>stripe 1: 1 − 2, 2 − 2, 3 − 2 = −1, 0, 1</li>
+<li>stripe 2: 3 − 4, 4 − 4, 5 − 4 = −1, 0, 1</li>
+</ul>
+<p>로 두 stripe가 같아진다. 두 stripe 사이의 차이 2는 없어지고, stripe 안의 차이(한 칸에 1)만 남는다.</p>
+
+<figure>
+<img src="truth-map-intro/fig1.png" width="1500" height="532" alt="참값 맵, 0° 스캔, stripe별 median을 뺀 0° 스캔">
+<figcaption>그림 1. 시뮬레이션 맵. 왼쪽: 참값 맵. 가운데: 0° 스캔. 참값에 stripe offset과 노이즈를 더했고, stripe는 세로로 놓여 있다. 오른쪽: 0° 스캔에서 stripe마다 median을 뺀 것. 띠와 함께, 참값 맵의 왼쪽이 오른쪽보다 큰 것도 없어졌다. 왼쪽 절반의 평균에서 오른쪽 절반의 평균을 빼면 참값 맵에서는 1.12이고 오른쪽 맵에서는 0.07이다.</figcaption>
+</figure>
+<p class="note">이 문서의 시뮬레이션: 120 × 120 셀, stripe 폭 10셀(stripe 12개), stripe offset의 SD 0.8, 셀 하나의 노이즈 SD 0.2. 값에는 단위가 없다. 측정 데이터는 쓰지 않았다.</p>
+
+<h2>2. 90° 스캔과 식</h2>
+
+<p>90° 스캔은 마스크를 90° 돌려 놓고 같은 방식으로 잰 것이다. 그 맵을 90° 되돌려서 0° 스캔과 같은 방향, 같은 위치에 놓는다. 그러면 90° 스캔의 stripe는 가로로 놓인다(그림 2).</p>
+
+<figure>
+<img src="truth-map-intro/fig2.png" width="1035" height="532" alt="0° 스캔과 되돌린 90° 스캔">
+<figcaption>그림 2. 그림 1과 같은 참값 맵을 잰 0° 스캔 <var>A</var>와 90° 스캔 <var>B</var>. <var>B</var>에서는 왼쪽이 오른쪽보다 큰 것이 보인다. 같은 행의 셀은 같은 stripe에 있어서 offset이 같기 때문이다.</figcaption>
+</figure>
+
+<p>두 스캔이 각각 바르게 재는 것은 다음과 같다.</p>
+<ul>
+<li>0° 스캔: 같은 열(세로로 놓인 셀들)의 두 셀은 같은 stripe에 있다. 두 셀의 값을 빼면 offset이 없어지고 참값의 차이가 남는다. 서로 다른 열의 두 셀을 빼면 두 stripe의 offset 차이가 섞인다.</li>
+<li>90° 스캔: 반대다. 같은 행(가로로 놓인 셀들)의 두 셀의 차이는 참값의 차이다. 서로 다른 행의 두 셀의 차이에는 offset 차이가 섞인다.</li>
+</ul>
+<p>그래서 두 스캔을 함께 쓰면 세로 방향과 가로 방향의 차이를 모두 바르게 얻을 수 있다. 3절이 그 계산이다.</p>
+
+<p><b>식.</b> 셀을 행 <var>r</var>(위에서부터 센다)과 열 <var>c</var>(왼쪽에서부터 센다)로 부른다. <var>T</var>(<var>r</var>, <var>c</var>)는 셀의 참값, <var>A</var>(<var>r</var>, <var>c</var>)는 0° 스캔의 값, <var>B</var>(<var>r</var>, <var>c</var>)는 되돌려 놓은 90° 스캔의 값이다. 0° 스캔에서는 한 열이 한 stripe 안에 있으므로 offset이 열마다 하나다. 이것을 <var>a</var>(<var>c</var>)라 쓴다. 90° 스캔에서는 한 행이 한 stripe 안에 있으므로 offset이 행마다 하나다. 이것을 <var>b</var>(<var>r</var>)라 쓴다.</p>
+
+<div class="eq"><div class="body"><var>A</var>(<var>r</var>, <var>c</var>) = <var>T</var>(<var>r</var>, <var>c</var>) + <var>a</var>(<var>c</var>)</div><div class="no">(1)</div></div>
+<div class="eq"><div class="body"><var>B</var>(<var>r</var>, <var>c</var>) = <var>T</var>(<var>r</var>, <var>c</var>) + <var>b</var>(<var>r</var>)</div><div class="no">(2)</div></div>
+
+<p>가정은 하나다: 장비 오차는 한 stripe 안에서 일정하다. stripe별 median subtraction도 같은 가정을 쓴다. 실제 스캔에는 여기에 셀마다 노이즈가 더해진다. 3절은 노이즈 없이 설명하고, 노이즈는 5절에서 다룬다.</p>
+
+<p>한 stripe는 열 여러 개의 폭이고, 같은 stripe의 열은 같은 offset을 가진다. 아래 계산은 stripe의 경계를 몰라도 된다. 열마다 offset을 따로 구하기 때문이다.</p>
+
+<h2>3. 계산: 네 단계</h2>
+
+<p>예제로 3 × 3 셀을 쓴다. 노이즈는 없다. 행은 위에서부터 1, 2, 3이고 열은 왼쪽에서부터 1, 2, 3이다. <var>T</var>, <var>a</var>, <var>b</var>는 정해 둔 값이고, 실제로 아는 것은 <var>A</var>와 <var>B</var>뿐이다. <var>T</var>는 오른쪽으로 한 칸 가면 1 크고, 아래로 한 칸 가면 1 크다. 가운데 셀 (2, 2)만 이 규칙보다 3 큰 6이다.</p>
+
+<div class="mx">
+<div class="m"><div class="cap"><var>T</var>: 참값</div><table>
+<tr><td>1</td><td>2</td><td>3</td></tr><tr><td>2</td><td>6</td><td>4</td></tr><tr><td>3</td><td>4</td><td>5</td></tr></table></div>
+<div class="op">+</div>
+<div class="m"><div class="cap"><var>a</var>(<var>c</var>): 열마다 같은 수</div><table class="off">
+<tr><td>2</td><td>0</td><td>1</td></tr><tr><td>2</td><td>0</td><td>1</td></tr><tr><td>2</td><td>0</td><td>1</td></tr></table></div>
+<div class="op">=</div>
+<div class="m"><div class="cap"><var>A</var>: 0° 스캔</div><table>
+<tr><td>3</td><td>2</td><td>4</td></tr><tr><td>4</td><td>6</td><td>5</td></tr><tr><td>5</td><td>4</td><td>6</td></tr></table></div>
+</div>
+
+<div class="mx">
+<div class="m"><div class="cap"><var>T</var>: 참값</div><table>
+<tr><td>1</td><td>2</td><td>3</td></tr><tr><td>2</td><td>6</td><td>4</td></tr><tr><td>3</td><td>4</td><td>5</td></tr></table></div>
+<div class="op">+</div>
+<div class="m"><div class="cap"><var>b</var>(<var>r</var>): 행마다 같은 수</div><table class="off">
+<tr><td>3</td><td>3</td><td>3</td></tr><tr><td>0</td><td>0</td><td>0</td></tr><tr><td>−2</td><td>−2</td><td>−2</td></tr></table></div>
+<div class="op">=</div>
+<div class="m"><div class="cap"><var>B</var>: 90° 스캔</div><table>
+<tr><td>4</td><td>5</td><td>6</td></tr><tr><td>2</td><td>6</td><td>4</td></tr><tr><td>1</td><td>2</td><td>3</td></tr></table></div>
+</div>
+
+<p><var>a</var> = (2, 0, 1)이고 <var>b</var> = (3, 0, −2)다. 예: <var>A</var>(1, 1) = <var>T</var>(1, 1) + <var>a</var>(1) = 1 + 2 = 3이고, <var>B</var>(1, 1) = <var>T</var>(1, 1) + <var>b</var>(1) = 1 + 3 = 4다.</p>
+
+<h3>1단계. 두 스캔을 뺀다</h3>
+
+<div class="eq"><div class="body"><var>D</var>(<var>r</var>, <var>c</var>) = <var>A</var>(<var>r</var>, <var>c</var>) − <var>B</var>(<var>r</var>, <var>c</var>) = <var>a</var>(<var>c</var>) − <var>b</var>(<var>r</var>)</div><div class="no">(3)</div></div>
+
+<p>(1)에서 (2)를 빼면 <var>T</var>(<var>r</var>, <var>c</var>)가 없어진다. 같은 셀은 두 스캔에서 마스크의 같은 자리이므로 참값이 같기 때문이다. <var>D</var>에는 offset만 남는다.</p>
+
+<div class="mx">
+<div class="m"><div class="cap"><var>A</var></div><table>
+<tr><td>3</td><td>2</td><td>4</td></tr><tr><td>4</td><td>6</td><td>5</td></tr><tr><td>5</td><td>4</td><td>6</td></tr></table></div>
+<div class="op">−</div>
+<div class="m"><div class="cap"><var>B</var></div><table>
+<tr><td>4</td><td>5</td><td>6</td></tr><tr><td>2</td><td>6</td><td>4</td></tr><tr><td>1</td><td>2</td><td>3</td></tr></table></div>
+<div class="op">=</div>
+<div class="m"><div class="cap"><var>D</var></div><table>
+<tr><td>−1</td><td>−3</td><td>−2</td></tr><tr><td>2</td><td>0</td><td>1</td></tr><tr><td>4</td><td>2</td><td>3</td></tr></table></div>
+</div>
+
+<p>예: <var>D</var>(1, 1) = 3 − 4 = −1이고, <var>a</var>(1) − <var>b</var>(1) = 2 − 3 = −1이다. 가운데 셀은 <var>D</var>(2, 2) = 6 − 6 = 0이다. <var>T</var>(2, 2) = 6이 <var>A</var>와 <var>B</var>에 똑같이 들어 있어서 빠졌다.</p>
+
+<p><var>D</var>의 셀은 모두 그 열의 <var>a</var>에서 그 행의 <var>b</var>를 뺀 값이다. 아래 표의 회색 칸이 <var>a</var>와 <var>b</var>다. 실제로는 이 두 줄을 모른다. 이것을 <var>D</var>에서 구하는 것이 2단계와 3단계다.</p>
+
+<div class="mx">
+<div class="m"><table class="sub">
+<tr><th class="wide"></th><th class="wide"><var>a</var>(1) = 2</th><th class="wide"><var>a</var>(2) = 0</th><th class="wide"><var>a</var>(3) = 1</th></tr>
+<tr><th class="wide"><var>b</var>(1) = 3</th><td>2 − 3 = −1</td><td>0 − 3 = −3</td><td>1 − 3 = −2</td></tr>
+<tr><th class="wide"><var>b</var>(2) = 0</th><td>2 − 0 = 2</td><td>0 − 0 = 0</td><td>1 − 0 = 1</td></tr>
+<tr><th class="wide"><var>b</var>(3) = −2</th><td>2 + 2 = 4</td><td>0 + 2 = 2</td><td>1 + 2 = 3</td></tr></table></div>
+</div>
+
+<h3>2단계. <var>D</var>의 열마다 median을 구한다: <var>a</var>(<var>c</var>)</h3>
+
+<div class="eq"><div class="body">(<var>D</var>의 열 <var>c</var>의 median) = <var>a</var>(<var>c</var>) − (<var>b</var>의 median)</div><div class="no">(4)</div></div>
+
+<p><var>D</var>의 열 <var>c</var>에는 <var>a</var>(<var>c</var>)가 모든 행에 똑같이 들어 있고, <var>b</var>(<var>r</var>)만 행마다 다르다. 그래서 그 열의 median은 <var>a</var>(<var>c</var>)에서 <var>b</var>의 median을 뺀 값이다. <var>b</var>의 median은 모든 열에서 같은 수다.</p>
+
+<div class="mx">
+<div class="m"><div class="cap"><var>D</var>와 열마다의 median</div><table>
+<tr><td>−1</td><td>−3</td><td>−2</td></tr><tr><td>2</td><td>0</td><td>1</td></tr><tr><td>4</td><td>2</td><td>3</td></tr>
+<tr><td class="hi">2</td><td class="hi">0</td><td class="hi">1</td></tr></table></div>
+</div>
+
+<p>예: 열 1은 −1, 2, 4이고 median은 2다. 열 2는 −3, 0, 2이고 median은 0이다. 열 3은 −2, 1, 3이고 median은 1이다. 결과 (2, 0, 1)은 <var>a</var>와 같다. 이 예제에서는 <var>b</var> = (3, 0, −2)의 median이 0이기 때문이다. <var>b</var>의 median이 0이 아닌 경우는 4절에 있다.</p>
+
+<h3>3단계. 행마다 median을 구한다: <var>b</var>(<var>r</var>)</h3>
+
+<p>(3)을 <var>b</var>(<var>r</var>)에 대해 풀면 <var>b</var>(<var>r</var>) = <var>a</var>(<var>c</var>) − <var>D</var>(<var>r</var>, <var>c</var>)다. 2단계에서 구한 <var>a</var>로 행 <var>r</var>의 셀마다 이 값을 계산하면, 모두 같은 <var>b</var>(<var>r</var>)가 나온다. 노이즈가 있으면 값이 흩어지므로 그 행의 median을 쓴다.</p>
+
+<div class="eq"><div class="body"><var>b</var>(<var>r</var>) = (행 <var>r</var>에서 <var>a</var>(<var>c</var>) − <var>D</var>(<var>r</var>, <var>c</var>)의 median)</div><div class="no">(5)</div></div>
+
+<div class="mx">
+<div class="m"><div class="cap"><var>a</var>(<var>c</var>) − <var>D</var>(<var>r</var>, <var>c</var>)와 행마다의 median</div><table>
+<tr><td>3</td><td>3</td><td>3</td><td class="hi">3</td></tr><tr><td>0</td><td>0</td><td>0</td><td class="hi">0</td></tr><tr><td>−2</td><td>−2</td><td>−2</td><td class="hi">−2</td></tr></table></div>
+</div>
+
+<p>예: 행 1은 2 − (−1) = 3, 0 − (−3) = 3, 1 − (−2) = 3이다. 행 2는 2 − 2 = 0, 0 − 0 = 0, 1 − 1 = 0이다. 행 3은 2 − 4 = −2, 0 − 2 = −2, 1 − 3 = −2다. 결과 (3, 0, −2)는 <var>b</var>와 같다.</p>
+
+<h3>4단계. 각 스캔에서 offset을 빼고 평균한다</h3>
+
+<div class="eq"><div class="body"><var>A</var>′(<var>r</var>, <var>c</var>) = <var>A</var>(<var>r</var>, <var>c</var>) − <var>a</var>(<var>c</var>),&emsp;&emsp;<var>B</var>′(<var>r</var>, <var>c</var>) = <var>B</var>(<var>r</var>, <var>c</var>) − <var>b</var>(<var>r</var>)</div><div class="no">(6)</div></div>
+
+<p>2단계와 3단계가 <var>a</var>와 <var>b</var>를 맞게 구했다면, (1)과 (2)에 따라 <var>A</var>′와 <var>B</var>′는 둘 다 <var>T</var>다. 노이즈가 있으면 두 맵의 노이즈는 서로 다르다. 그래서 둘을 평균한다. 평균의 노이즈 SD는 스캔 하나의 1/√2다. 마지막으로 맵의 median을 뺀다. 그 이유는 4절에 있다.</p>
+
+<div class="eq"><div class="body"><var>F</var> = (<var>A</var>′ + <var>B</var>′) / 2 − (그 median)</div><div class="no">(7)</div></div>
+
+<div class="mx">
+<div class="m"><div class="cap"><var>A</var></div><table>
+<tr><td>3</td><td>2</td><td>4</td></tr><tr><td>4</td><td>6</td><td>5</td></tr><tr><td>5</td><td>4</td><td>6</td></tr></table></div>
+<div class="op">−</div>
+<div class="m"><div class="cap"><var>a</var>(<var>c</var>)</div><table class="off">
+<tr><td>2</td><td>0</td><td>1</td></tr><tr><td>2</td><td>0</td><td>1</td></tr><tr><td>2</td><td>0</td><td>1</td></tr></table></div>
+<div class="op">=</div>
+<div class="m"><div class="cap"><var>A</var>′</div><table>
+<tr><td>1</td><td>2</td><td>3</td></tr><tr><td>2</td><td>6</td><td>4</td></tr><tr><td>3</td><td>4</td><td>5</td></tr></table></div>
+</div>
+
+<div class="mx">
+<div class="m"><div class="cap"><var>B</var></div><table>
+<tr><td>4</td><td>5</td><td>6</td></tr><tr><td>2</td><td>6</td><td>4</td></tr><tr><td>1</td><td>2</td><td>3</td></tr></table></div>
+<div class="op">−</div>
+<div class="m"><div class="cap"><var>b</var>(<var>r</var>)</div><table class="off">
+<tr><td>3</td><td>3</td><td>3</td></tr><tr><td>0</td><td>0</td><td>0</td></tr><tr><td>−2</td><td>−2</td><td>−2</td></tr></table></div>
+<div class="op">=</div>
+<div class="m"><div class="cap"><var>B</var>′</div><table>
+<tr><td>1</td><td>2</td><td>3</td></tr><tr><td>2</td><td>6</td><td>4</td></tr><tr><td>3</td><td>4</td><td>5</td></tr></table></div>
+</div>
+
+<p>예: <var>A</var>′의 열 1은 <var>A</var>의 열 1인 3, 4, 5에서 <var>a</var>(1) = 2를 뺀 것이다: 3 − 2 = 1, 4 − 2 = 2, 5 − 2 = 3. <var>B</var>′의 행 3은 <var>B</var>의 행 3인 1, 2, 3에서 <var>b</var>(3) = −2를 뺀 것이다: 1 − (−2) = 3, 2 − (−2) = 4, 3 − (−2) = 5. <var>A</var>′와 <var>B</var>′는 모두 <var>T</var>와 같다. 오른쪽으로 1씩, 아래로 1씩 커지는 것과 가운데 셀의 6이 모두 있다. median 3을 빼면 <var>F</var>는 <var>T</var> − 3이다.</p>
+
+<h3>시뮬레이션 맵에서</h3>
+
+<figure>
+<img src="truth-map-intro/fig3.png" width="1035" height="1065" style="width:640px" alt="D, 결과 F, 참값 맵, F에서 참값을 뺀 것">
+<figcaption>그림 3. 그림 2의 두 스캔에 같은 계산을 한 것. <var>D</var>에는 참값 맵의 모양이 없고 세로 띠와 가로 띠만 있다. 결과 <var>F</var>는 참값 맵과 같은 모양이고, 왼쪽 절반과 오른쪽 절반의 평균 차이도 참값과 같은 1.12다. <var>F</var> − 참값은 노이즈뿐이다. 그 SD는 0.143이고, 스캔 하나의 노이즈 SD 0.2를 √2로 나눈 0.141과 거의 같다.</figcaption>
+</figure>
+
+<h2>4. 이 계산으로 구할 수 없는 것</h2>
+
+<h3>맵 전체에 공통인 상수 하나</h3>
+
+<p><var>T</var>의 모든 셀에 같은 수 <var>k</var>를 더하고, 모든 <var>a</var>(<var>c</var>)와 모든 <var>b</var>(<var>r</var>)에서 <var>k</var>를 빼 보자. (1)과 (2)의 <var>A</var>와 <var>B</var>는 그대로다: (<var>T</var> + <var>k</var>) + (<var>a</var> − <var>k</var>) = <var>T</var> + <var>a</var>. 예를 들어 <var>k</var> = 10이면 <var>T</var>(1, 1) = 11, <var>a</var>(1) = −8이고, <var>A</var>(1, 1) = 11 + (−8) = 3으로 전과 같다. <var>A</var>와 <var>B</var>가 바뀌지 않으므로, <var>A</var>와 <var>B</var>로 하는 어떤 계산으로도 <var>k</var>는 알 수 없다.</p>
+
+<p>계산에서는 이것이 2단계에 나타난다. <var>b</var>의 median이 0이 아니면, 2단계는 모든 <var>a</var>(<var>c</var>)에서 그 median을 뺀 값을 준다. 그러면 3단계의 <var>b</var>(<var>r</var>)에서도 같은 수가 빠지고, 4단계의 <var>A</var>′와 <var>B</var>′는 <var>T</var>에 그 수를 더한 것이 된다. 예: 위 예제에서 <var>b</var>가 (5, 2, 0)이었다면 median은 2다. 2단계는 (0, −2, −1)을, 3단계는 (3, 0, −2)를 주고, <var>A</var>′와 <var>B</var>′는 모두 <var>T</var> + 2가 된다.</p>
+
+<p>그래서 (7)에서 맵의 median을 뺀다. 그러면 <var>F</var>는 언제나 <var>T</var>에서 <var>T</var>의 median을 뺀 것이다. 셀 사이의 차이는 stripe 안이든 stripe 사이든 모두 남고, 맵 전체의 절대값 하나만 없다. median subtraction 맵에도 이 절대값은 없다.</p>
+
+<h3>모든 stripe에서 같은 모양으로 변하는 장비 오차</h3>
+
+<p>가정은 장비 오차가 한 stripe 안에서 일정하다는 것이다. 오차가 stripe 안에서 변하고 그 변화가 모든 stripe에서 같으면, 이 계산은 그 오차를 찾지 못한다. 예: 모든 0° stripe에서 위쪽 끝의 값이 아래쪽 끝보다 0.3 크다. 이 오차는 행 <var>r</var>에만 따르는 수 <var>g</var>(<var>r</var>)이다. 그러면</p>
+
+<div class="eq"><div class="body"><var>A</var> = <var>T</var> + <var>a</var>(<var>c</var>) + <var>g</var>(<var>r</var>),&emsp;&emsp;<var>D</var> = <var>a</var>(<var>c</var>) − [<var>b</var>(<var>r</var>) − <var>g</var>(<var>r</var>)]</div><div class="no">(8)</div></div>
+
+<p>이고, <var>D</var>는 (3)과 같은 모양이다. 3단계는 <var>b</var>(<var>r</var>) 대신 <var>b</var>(<var>r</var>) − <var>g</var>(<var>r</var>)를 구한다. 그래서 <var>A</var>′와 <var>B</var>′에 모두 <var>g</var>(<var>r</var>)가 남고, <var>F</var>에도 들어간다. <var>A</var>′와 <var>B</var>′가 같으므로 둘을 비교해도 이 오차는 보이지 않는다. 90° 스캔의 같은 종류의 오차도 마찬가지다. 이런 오차가 있는지는 다른 방법으로 확인해야 한다.</p>
+
+<h2>5. 실제 데이터에서 더 하는 것</h2>
+
+<p><b>노이즈.</b> 실제 맵의 열 하나에는 셀이 수백 개 있다. <var>a</var>(<var>c</var>)는 그 수백 개 값의 median이므로 노이즈의 영향이 작다. 시뮬레이션(열 하나에 120셀)에서 구한 <var>a</var>(<var>c</var>)와 참 <var>a</var>(<var>c</var>)의 차이는 SD 0.034다(공통 상수를 뺀 뒤).</p>
+
+<p><b>빈 셀과 되풀이.</b> 값이 없는 셀은 median에서 건너뛴다. 그러면 열마다 쓰는 행이 달라서, 2단계에서 빠지는 '<var>b</var>의 median'이 열마다 조금 다르다. 그래서 2단계와 3단계를 되풀이한다. 두 번째부터 2단계는 <var>D</var> 대신 <var>D</var>(<var>r</var>, <var>c</var>) + <var>b</var>(<var>r</var>)의 열 median을 쓴다. (3)에 따라 <var>D</var>(<var>r</var>, <var>c</var>) + <var>b</var>(<var>r</var>) = <var>a</var>(<var>c</var>)이므로, 이 값은 열 안의 어느 행에서나 같고, 어느 행이 비어 있어도 median이 바뀌지 않는다. <var>a</var>와 <var>b</var>가 더 바뀌지 않을 때까지 되풀이한다.</p>
+
+<p><b>이상값.</b> defect, particle, 잘못 잰 tile처럼 한 스캔에서만 크게 틀린 셀이 있다. median은 이런 셀 몇 개로는 거의 바뀌지 않는다. <var>a</var>와 <var>b</var>를 구한 뒤 셀마다 <var>d</var> = <var>A</var>′ − <var>B</var>′를 본다. 이 값은 노이즈뿐이어야 한다. <var>d</var>가 그 median에서 SD의 4배보다 더 떨어진 셀은 빼고 <var>a</var>와 <var>b</var>를 다시 구한다. 이 SD는 1.4826 × median(|<var>d</var> − median(<var>d</var>)|)로 구한다. 이상값에 거의 바뀌지 않고, 정규분포에서는 보통의 SD와 같다.</p>
+
+<p><b>같은 격자.</b> 두 스캔은 같은 격자의 셀 위에 있어야 한다. tile 값을 tile 위치에 놓아 격자를 만든다. 0° 스캔의 bin과 되돌린 90° 스캔의 bin은 마스크에서 서로 다른 영역을 덮으므로, bin 값으로는 할 수 없다.</p>
+
+<p><b>위치 맞추기.</b> 되돌린 90° 스캔은 0° 스캔과 몇 셀 어긋나 있을 수 있다. 가능한 어긋남(예: 위아래와 좌우로 각각 −10 ~ +10셀)마다 90° 맵을 그만큼 옮기고, 2단계와 3단계로 <var>a</var>와 <var>b</var>를 구해 <var>d</var>의 SD를 계산한다. SD가 가장 작은 어긋남을 쓴다. 위치가 맞을 때만 같은 셀이 마스크의 같은 자리여서 1단계에서 <var>T</var>가 빠진다. 위치가 틀리면 <var>D</var>에 <var>T</var>의 차이가 남아서 SD가 커진다.</p>
+
+<p><b>입력 맵.</b> raw 맵을 쓴다. median subtraction 맵을 넣어도 <var>F</var>는 거의 같다. stripe마다 수 하나를 뺀 것은 offset이 다른 값으로 바뀐 것과 같고, 이 계산은 offset이 얼마든 구해서 빼기 때문이다. 그림 3의 시뮬레이션에서 두 <var>F</var>의 차이는 가장 큰 셀에서 0.0015다. 장비 오차가 CD에 더해지는 것이 아니라 곱해진다면, 맵의 log에 같은 계산을 한다.</p>
+
+<h2>6. 세 쌍: 평균 맵, 반복성, residual</h2>
+
+<p>쌍 1, 2, 3(0° 스캔 하나와 90° 스캔 하나씩)에 3~5절의 계산을 따로 해서 <var>F</var><sub>1</sub>, <var>F</var><sub>2</sub>, <var>F</var><sub>3</sub>를 얻는다.</p>
+
+<div class="eq"><div class="body">평균 맵 = (<var>F</var><sub>1</sub> + <var>F</var><sub>2</sub> + <var>F</var><sub>3</sub>) / 3</div><div class="no">(9)</div></div>
+
+<p><b>반복성.</b> 셀마다 <var>F</var><sub>1</sub>, <var>F</var><sub>2</sub>, <var>F</var><sub>3</sub>의 SD를 구하고, 맵 전체에서 그 제곱의 평균의 제곱근을 구한다. 이것이 쌍 맵 하나의 반복성이다. 평균 맵의 반복성은 이것을 √3으로 나눈 값이다.</p>
+
+<p><b>residual.</b> 스캔마다 (raw 스캔) − (평균 맵)을 같은 격자에서 구한다. (1)에 따라 0° 스캔의 residual은 <var>a</var>(<var>c</var>) + 노이즈이고, 모든 셀에 같은 상수 하나(<var>T</var>의 median)가 더해져 있다. 그래서 residual의 열 median이 그 스캔의 offset이다. 90° 스캔은 행 median이다. 이 offset을 stripe마다 기록된 장비 파라미터와 fit한다(상수항을 둔다). fit이 offset을 잘 맞히면, 이후의 스캔은 0°/90° 측정 없이 fit으로 예측한 offset을 빼서 보정할 수 있다. residual은 raw 스캔에서 구한다. median subtraction 맵에는 offset이 이미 빠져 있기 때문이다.</p>
+
+<h2>7. 절차와 코드</h2>
+
+<ol>
+<li>0° 스캔 하나와 90° 스캔 하나를 고른다. 90° 스캔 맵을 90° 되돌린다. 두 스캔의 tile 값을 같은 격자에 놓는다.</li>
+<li>위치: 가능한 어긋남마다 90° 맵을 옮겨 3~5를 하고 <var>d</var>의 SD를 구한다. SD가 가장 작은 어긋남으로 옮긴 맵을 <var>B</var>로 쓴다.</li>
+<li><var>D</var> = <var>A</var> − <var>B</var>.</li>
+<li><var>a</var>(<var>c</var>) = <var>D</var> + <var>b</var>(<var>r</var>)의 열 median, <var>b</var>(<var>r</var>) = <var>a</var>(<var>c</var>) − <var>D</var>의 행 median. 처음에는 <var>b</var> = 0이다. <var>a</var>와 <var>b</var>가 더 바뀌지 않을 때까지 되풀이한다.</li>
+<li><var>d</var> = <var>D</var> − <var>a</var>(<var>c</var>) + <var>b</var>(<var>r</var>) (= <var>A</var>′ − <var>B</var>′). <var>d</var>가 그 median에서 SD의 4배보다 더 떨어진 셀을 <var>D</var>에서 빼고 4를 다시 한다.</li>
+<li><var>F</var> = (<var>A</var>′ + <var>B</var>′) / 2를 구하고 <var>F</var>의 median을 뺀다.</li>
+<li>세 쌍에 1~6을 따로 한다. 평균 맵, 반복성, residual을 구한다.</li>
+</ol>
+
+<p>3~6을 하는 코드다(numpy). 값이 없는 셀은 NaN이다.</p>
+
+<pre><code>import numpy as np
+
+def pair_map(A, B, rounds=20, cut=4.0):
+    """A: 0° 스캔, B: 90° 스캔(되돌려서 같은 격자에 놓은 것). 값이 없는 셀은 NaN."""
+    D = A - B                                          # 1단계: 참값 T가 빠진다
+    for _ in range(2):                                 # 두 번째는 이상값을 뺀 D로 한 번 더
+        b = np.zeros(D.shape[0])
+        for _ in range(rounds):                        # 2, 3단계를 되풀이한다
+            a = np.nanmedian(D + b[:, None], axis=0)   # 2단계: 열마다 a(c)
+            b = np.nanmedian(a[None, :] - D, axis=1)   # 3단계: 행마다 b(r)
+        d = D - a[None, :] + b[:, None]                # A' - B': 노이즈만 남아야 한다
+        middle = np.nanmedian(d)
+        sd = 1.4826 * np.nanmedian(np.abs(d - middle))
+        D = np.where(np.abs(d - middle) > cut * sd, np.nan, D)
+    F = (A - a[None, :] + B - b[:, None]) / 2          # 4단계
+    F[np.isnan(D)] = np.nan
+    return F - np.nanmedian(F), a, b</code></pre>
+
+<p>3절의 예제에 이 함수를 쓰면 <var>F</var>는 <var>T</var> − 3과 같다. 이 문서의 숫자와 그림은 <code>docs/truth_map_intro.py</code>가 만든다(<code>python docs/truth_map_intro.py --figures docs/truth-map-intro</code>). 위치 찾기와 세 쌍의 결합까지 들어 있는 코드는 <code>docs/truth_map_method.py</code>에 있다.</p>
+</main>
+</div>
+</body>
+</html>

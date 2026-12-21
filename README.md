@@ -541,6 +541,20 @@ A method finds the centre of the opening as imaged. Anything that moves the imag
 
 On this PC a map took 0.7 µs per hole, two passes over the hole files included: about 4 minutes per method for a 1,500-page segment of 350 million holes, read from the file cache. The maps were tested on synthetic scans only.
 
+## Make the CD map from 0° and 90° scans
+
+Every scan carries one unknown offset per stripe. A 0° scan and a 90° scan of the same area have their stripes crosswise, so the difference of the two holds only the two scans' stripe offsets, and fitting those gives a map without them. `docs/truth-map-intro-ko.html` explains the method. `truth_map.py` solves every pair (one 0° scan with one 90° scan) alone, places the pair maps on one grid, averages them and compares every scan with the mean:
+
+~~~powershell
+.\.venv\Scripts\python scripts\truth_map.py --pair maps\0deg-1.npz maps\90deg-1.npz --pair maps\0deg-2.npz maps\90deg-2.npz --pair maps\0deg-3.npz maps\90deg-3.npz --output D:\ACTIS\truth-map
+~~~
+
+Each scan is one `.npz` of its tile values on a grid of cells in the scan's own frame: `values_<method>` shaped (rows, columns) with the stripes down the columns and NaN where a cell has no tile, `cell_um` [along the stripe, across it], and optionally `stripe`, the stripe of every column. These are built from the stripe results with the header's placement, on the workstation: `docs/truth-map-handoff.md` says how and what to check.
+
+The command finds how each 90° scan turns onto its 0° scan, and where it lies, from the maps themselves. It writes every intermediate map for review, as `.npz` and as pictures, per method: the two scans on one grid, their difference, the fitted constants, the corrected scans, the cells left out and the pair map, then the pair maps on one grid with their mean and spread, and every raw scan minus the mean map. `summary.json` holds the placements, warnings and the repeatability; `offsets.csv` holds every scan's offset per stripe line against the mean map. The module's docstring lists every file.
+
+It was tested on simulated scans only.
+
 ## Throughput and production boundary
 
 The report times input, discovery, alignment, each estimator and rendering separately. Optional `--io-sample "D:\ACTIS\stripes\2_1_1.tiff"` measures sequential file reading on the workstation. The operating system can cache a repeated read. The 1,500-page projections use 4,227,072,000 decoded pixels per board stack. Reference PNG bit depth, pattern density, TIFF compression and parallelism affect transfer to production. The exhaustive method comparison is a qualification run. Evaluate the selected method's throughput separately.
